@@ -1132,7 +1132,7 @@ async function pageHotels() {
   });
 }
 
-async function pageAtm() {
+async function pageAtm(targetEl = content) {
   const { code, j } = await api("/api/atm");
   if (code !== 200) return;
   if (j.executed) {
@@ -1140,7 +1140,7 @@ async function pageAtm() {
     await refreshMe();
   }
   const dueMin = j.loan_due > Date.now() ? Math.ceil((j.loan_due - Date.now()) / 60000) : 0;
-  content.innerHTML = `<div class="panel"><h2>🏧 Bankomat</h2>
+  targetEl.innerHTML = `<div class="panel"><h2>🏧 Bankomat & Lån</h2>
     <p class="muted">Kontanter: <b>${fmt(j.cash)} 💵</b> · Bankkonto: <b>${fmt(j.bank)} 🏦</b> · Skuld: <b>${fmt(j.loan)} 💵</b>${dueMin ? ` (förfaller om ${dueMin} min)` : ""}</p>
     <h3>Ta ut från bankkonto</h3>
     <div class="row-actions">
@@ -1173,24 +1173,24 @@ async function pageAtm() {
       `}
     </div>
   </div>`;
-  content.querySelectorAll("[data-atm-w]").forEach((b) => b.onclick = async () => {
+  targetEl.querySelectorAll("[data-atm-w]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/atm/withdraw", { amount: Number(b.dataset.atmW) });
     if (r.code === 200) log(`🏧 Tog ut ${fmt(r.j.amount)} 💵 från banken.`); else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageAtm();
   });
-  content.querySelectorAll("[data-atm-b]").forEach((b) => b.onclick = async () => {
+  targetEl.querySelectorAll("[data-atm-b]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/atm/borrow", { amount: Number(b.dataset.atmB) });
     if (r.code === 200) log(`💸 Lånade ${fmt(r.j.amount)} 💵 (total skuld inkl. 35 % ränta: ${fmt(r.j.totalDebt)} 💵).`);
     else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageAtm();
   });
-  const btnRepay = content.querySelector("#btn-atm-repay");
+  const btnRepay = targetEl.querySelector("#btn-atm-repay");
   if (btnRepay) btnRepay.onclick = async () => {
     const r = await api("/api/atm/repay", {});
     if (r.code === 200) log(`✅ Betalade tillbaka ${fmt(r.j.paid)} 💵 av lånet!`); else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageAtm();
   };
-  content.querySelectorAll("[data-atm-rob]").forEach((b) => b.onclick = async () => {
+  targetEl.querySelectorAll("[data-atm-rob]").forEach((b) => b.onclick = async () => {
     const [target, method] = b.dataset.atmRob.split(":");
     const r = await api("/api/atm/rob", { target, method });
     if (r.code === 200) {
@@ -1200,14 +1200,14 @@ async function pageAtm() {
     } else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageAtm();
   });
-  const btnBankTake = content.querySelector("#btn-bank-takeover");
+  const btnBankTake = targetEl.querySelector("#btn-bank-takeover");
   if (btnBankTake) btnBankTake.onclick = async () => {
     const r = await api("/api/atm/takeover", {});
     if (r.code === 200) log("🏴‍☠️ Du tog över stadens bank! Nu bestämmer du låneräntan.");
     else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageAtm();
   };
-  content.querySelectorAll("[data-bank-rate]").forEach((b) => b.onclick = async () => {
+  targetEl.querySelectorAll("[data-bank-rate]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/atm/rate", { rate: Number(b.dataset.bankRate) });
     if (r.code === 200) log(`📈 Låneräntan i staden höjdes till ${Math.round(r.j.rate * 100)} %!`);
     else log(`⚠️ ${r.j.error}`, false);
@@ -1407,6 +1407,7 @@ function escapeHtml(s) {
 
 // ---------- Bank ----------
 function pageBank() {
+  const atmBox = document.createElement("div");
   content.innerHTML = `<div class="panel"><h2>💰 Bank</h2>
     <p class="muted">Sätt in pengar för att skydda dem och tjäna ränta (0.06%/h).</p>
     <div class="bank-grid">
@@ -1427,6 +1428,8 @@ function pageBank() {
   }
   $("dep").onclick = () => act("deposit");
   $("wd").onclick = () => act("withdraw");
+  content.appendChild(atmBox);
+  pageAtm(atmBox);
 }
 
 // ---------- Ranking ----------
