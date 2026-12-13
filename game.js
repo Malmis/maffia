@@ -1632,7 +1632,8 @@ function createRouter() {
   r.post("/atm/borrow", (req, res) => {
     const u = loadPlayer(req);
     const amt = Math.floor(Number(req.body?.amount) || 0);
-    if (amt <= 0 || (u.loan || 0) + amt > 100_000) return res.status(400).json({ error: "Du kan max låna 100 000 kr totalt." });
+    if (amt <= 0 || amt > 100_000) return res.status(400).json({ error: "Du kan max låna 100 000 kr per gång." });
+    if ((u.loan || 0) + amt > 1_000_000) return res.status(400).json({ error: "Du kan max ha 1 000 000 kr i lån totalt." });
     const bs = db.prepare("SELECT loan_rate FROM bank_state WHERE id=1").get();
     const rate = bs ? bs.loan_rate : 0.35;
     const withInterest = Math.floor(amt * (1 + rate));

@@ -1148,14 +1148,18 @@ async function pageAtm(targetEl = content) {
       <button class="btn btn-sm" data-atm-w="25000">Ta ut 25 000 💵</button>
       <button class="btn btn-sm" data-atm-w="${j.bank}">Ta ut allt</button>
     </div>
-    <h3>Snabblån (${Math.round((j.loanRate || 0.35) * 100)} % ränta · max 100 000 💵 · 10 min)</h3>
+    <h3>Snabblån (${Math.round((j.loanRate || 0.35) * 100)} % ränta · max 100 000 💵/gång · max 1 000 000 💵 totalt · 10 min)</h3>
     <p class="muted">Bankägare: <b>${j.bankOwner ? j.bankOwner.alias : "Staden"}</b></p>
     <p class="muted">Betalar du inte i tid väntar <b>personlig konkurs och avrättning</b>!</p>
     <div class="row-actions">
       <button class="btn btn-danger btn-sm" data-atm-b="10000">Låna 10 000 💵</button>
       <button class="btn btn-danger btn-sm" data-atm-b="50000">Låna 50 000 💵</button>
       <button class="btn btn-danger btn-sm" data-atm-b="100000">Låna 100 000 💵</button>
-      ${j.loan > 0 ? `<button class="btn btn-sm" id="btn-atm-repay">Betala tillbaka (${fmt(j.loan)} 💵)</button>` : ""}
+      ${j.loan > 0 ? `
+        <button class="btn btn-sm" data-atm-repay="10000">Betala 10 000 💵</button>
+        <button class="btn btn-sm" data-atm-repay="50000">Betala 50 000 💵</button>
+        <button class="btn btn-sm" data-atm-repay="${j.loan}">Betala allt (${fmt(j.loan)} 💵)</button>
+      ` : ""}
     </div>
     <h3>🔫 Råna eller 💣 Spränga Bankomat & Bank</h3>
     <div class="row-actions">
@@ -1184,12 +1188,12 @@ async function pageAtm(targetEl = content) {
     else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageAtm();
   });
-  const btnRepay = targetEl.querySelector("#btn-atm-repay");
-  if (btnRepay) btnRepay.onclick = async () => {
-    const r = await api("/api/atm/repay", {});
-    if (r.code === 200) log(`✅ Betalade tillbaka ${fmt(r.j.paid)} 💵 av lånet!`); else log(`⚠️ ${r.j.error}`, false);
-    await refreshMe(); pageAtm();
-  };
+  targetEl.querySelectorAll("[data-atm-repay]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/atm/repay", { amount: Number(b.dataset.atmRepay) });
+    if (r.code === 200) log(`✅ Betalade av ${fmt(r.j.paid)} 💵 på lånet (kvar: ${fmt(r.j.left)} 💵)!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm(targetEl);
+  });
   targetEl.querySelectorAll("[data-atm-rob]").forEach((b) => b.onclick = async () => {
     const [target, method] = b.dataset.atmRob.split(":");
     const r = await api("/api/atm/rob", { target, method });
