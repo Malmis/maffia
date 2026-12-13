@@ -999,7 +999,7 @@ async function pageRestaurants() {
   if (btnOpen) btnOpen.onclick = async () => {
     const r = await api("/api/restaurants/open");
     if (r.code === 200) log(`🏗️ Du öppnade den nya restaurangen ${r.j.name}!`);
-    else log(`⚠️ ${r.j.error}`, false);
+    else log(`⚠️ ${r.j?.error || `Fel (${r.code}) – starta om servern om den inte laddat nya rutter.`}`, false);
     await refreshMe(); pageRestaurants();
   };
   content.querySelectorAll("[data-rbooth]").forEach((b) => b.onclick = async () => {
