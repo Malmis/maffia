@@ -262,26 +262,7 @@ async function pageQuests() {
   }).join("") || '<p class="muted">Inga uppdrag idag.</p>';
   content.innerHTML = `<div class="panel"><h2>🎯 Dagliga uppdrag</h2>
     <p class="muted">Nya uppdrag varje dag (${j.day}). Klara dem för extra belöningar.</p>
-    <div class="list">${rows}</div></div>
-  <div class="panel"><h3>🔫 Rysk Roulette (Underjordiskt spel)</h3>
-    <p class="muted">5/6 chans att vinna +50% av insatsen och +2⭐. 1/6 chans att bli skjuten (-35❤️ och förlorad insats).</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-roulette="5000">Satsa 5 000 💵</button>
-      <button class="btn btn-sm" data-roulette="25000">Satsa 25 000 💵</button>
-      <button class="btn btn-danger btn-sm" data-roulette="100000">Satsa 100 000 💵</button>
-    </div>
-  </div>
-  <div class="panel"><h3>🎯 Lönnmordskontrakt</h3>
-    <p class="muted">Kräver 30⚡. Hög risk, men ger 15 000–45 000 💵, +40 XP och +8⭐ vid träff.</p>
-    <button class="btn btn-danger" id="btn-hitman">Ta kontrakt (30⚡)</button>
-  </div>
-  <div class="panel"><h3>💋 Nattliv: Eskort & Hallick</h3>
-    <p class="muted">Jobba på gatan eller driv din egen verksamhet som hallick. Risk för polisrazzia ökar med wanted.</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-vicework="escort">💋 Jobba som eskort (15⚡)</button>
-      <button class="btn btn-danger btn-sm" data-vicework="pimp">🎩 Agera hallick (25⚡)</button>
-    </div>
-  </div>`;
+    <div class="list">${rows}</div></div>`;
   content.querySelectorAll("[data-claim]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/quests/claim", { id: Number(b.dataset.claim) });
     if (r.code === 200) log(`🎯 Uppdrag klart! +${fmt(r.j.cash)} 💵, +${r.j.xp} XP, +${r.j.rep} ⭐${r.j.leveled ? " – NIVÅUPP!" : ""}`);
@@ -335,26 +316,7 @@ async function pageAttack() {
   content.innerHTML = `<div class="panel"><h2>⚔️ Attacker</h2>
     <p class="muted">Stjäl kontanter. Under gängkrig ger attacker mot fiender krigspoäng.</p>
     ${statusBanner(ME)}
-    <div class="list">${rows}</div></div>
-  <div class="panel"><h3>🔫 Rysk Roulette (Underjordiskt spel)</h3>
-    <p class="muted">5/6 chans att vinna +50% av insatsen och +2⭐. 1/6 chans att bli skjuten (-35❤️ och förlorad insats).</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-roulette="5000">Satsa 5 000 💵</button>
-      <button class="btn btn-sm" data-roulette="25000">Satsa 25 000 💵</button>
-      <button class="btn btn-danger btn-sm" data-roulette="100000">Satsa 100 000 💵</button>
-    </div>
-  </div>
-  <div class="panel"><h3>🎯 Lönnmordskontrakt</h3>
-    <p class="muted">Kräver 30⚡. Hög risk, men ger 15 000–45 000 💵, +40 XP och +8⭐ vid träff.</p>
-    <button class="btn btn-danger" id="btn-hitman">Ta kontrakt (30⚡)</button>
-  </div>
-  <div class="panel"><h3>💋 Nattliv: Eskort & Hallick</h3>
-    <p class="muted">Jobba på gatan eller driv din egen verksamhet som hallick. Risk för polisrazzia ökar med wanted.</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-vicework="escort">💋 Jobba som eskort (15⚡)</button>
-      <button class="btn btn-danger btn-sm" data-vicework="pimp">🎩 Agera hallick (25⚡)</button>
-    </div>
-  </div>`;
+    <div class="list">${rows}</div></div>`;
   content.querySelectorAll("[data-target]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/attack", { targetId: Number(b.dataset.target) });
     if (r.code === 200) {
@@ -512,26 +474,7 @@ async function pageHeist() {
       Kostar ${j.energy} EN. Din attack: <b>${fmt(j.attack)}</b>.
       ${j.cooldownLeft > 0 ? `Cooldownoldown ${Math.ceil(j.cooldownLeft / 1000)}s.` : ""}</p>
     ${statusBanner(ME)}
-    <div class="list">${rows}</div></div>
-  <div class="panel"><h3>🔫 Rysk Roulette (Underjordiskt spel)</h3>
-    <p class="muted">5/6 chans att vinna +50% av insatsen och +2⭐. 1/6 chans att bli skjuten (-35❤️ och förlorad insats).</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-roulette="5000">Satsa 5 000 💵</button>
-      <button class="btn btn-sm" data-roulette="25000">Satsa 25 000 💵</button>
-      <button class="btn btn-danger btn-sm" data-roulette="100000">Satsa 100 000 💵</button>
-    </div>
-  </div>
-  <div class="panel"><h3>🎯 Lönnmordskontrakt</h3>
-    <p class="muted">Kräver 30⚡. Hög risk, men ger 15 000–45 000 💵, +40 XP och +8⭐ vid träff.</p>
-    <button class="btn btn-danger" id="btn-hitman">Ta kontrakt (30⚡)</button>
-  </div>
-  <div class="panel"><h3>💋 Nattliv: Eskort & Hallick</h3>
-    <p class="muted">Jobba på gatan eller driv din egen verksamhet som hallick. Risk för polisrazzia ökar med wanted.</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-vicework="escort">💋 Jobba som eskort (15⚡)</button>
-      <button class="btn btn-danger btn-sm" data-vicework="pimp">🎩 Agera hallick (25⚡)</button>
-    </div>
-  </div>`;
+    <div class="list">${rows}</div></div>`;
   content.querySelectorAll("[data-heist]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/heist", { investId: Number(b.dataset.heist) });
     if (r.code === 200) {
@@ -982,26 +925,7 @@ async function pageTerritories() {
     <p class="muted">Kontrollera stadsdelar – inkomsten går till gängkassan varje timme.
       Att ta över från en rival kräver aktivt gängkrig. Kostar ${25} EN.</p>
     ${!j.myGang ? '<div class="banner inj-banner">Du måste vara i ett gäng. <button class="btn btn-sm" data-go="gang">Gäng</button></div>' : ""}
-    <div class="list">${rows}</div></div>
-  <div class="panel"><h3>🔫 Rysk Roulette (Underjordiskt spel)</h3>
-    <p class="muted">5/6 chans att vinna +50% av insatsen och +2⭐. 1/6 chans att bli skjuten (-35❤️ och förlorad insats).</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-roulette="5000">Satsa 5 000 💵</button>
-      <button class="btn btn-sm" data-roulette="25000">Satsa 25 000 💵</button>
-      <button class="btn btn-danger btn-sm" data-roulette="100000">Satsa 100 000 💵</button>
-    </div>
-  </div>
-  <div class="panel"><h3>🎯 Lönnmordskontrakt</h3>
-    <p class="muted">Kräver 30⚡. Hög risk, men ger 15 000–45 000 💵, +40 XP och +8⭐ vid träff.</p>
-    <button class="btn btn-danger" id="btn-hitman">Ta kontrakt (30⚡)</button>
-  </div>
-  <div class="panel"><h3>💋 Nattliv: Eskort & Hallick</h3>
-    <p class="muted">Jobba på gatan eller driv din egen verksamhet som hallick. Risk för polisrazzia ökar med wanted.</p>
-    <div class="row-actions">
-      <button class="btn btn-sm" data-vicework="escort">💋 Jobba som eskort (15⚡)</button>
-      <button class="btn btn-danger btn-sm" data-vicework="pimp">🎩 Agera hallick (25⚡)</button>
-    </div>
-  </div>`;
+    <div class="list">${rows}</div></div>`;
   bindGo();
   content.querySelectorAll("[data-claim]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/territories/claim", { territoryId: b.dataset.claim });
