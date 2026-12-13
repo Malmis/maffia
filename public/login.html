@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAFFIA – Bli kriminell</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="login-body">
+  <div class="login-wrap">
+    <div class="brand">
+      <h1>MAF<span class="red">F</span>IA</h1>
+      <p class="tagline">De underjordiska gatorna väntar. Råna banker, slå ner rivaler och bygg ett imperium.</p>
+    </div>
+
+    <div class="login-card">
+      <div class="tabs">
+        <button id="tab-login" class="tab active">Logga in</button>
+        <button id="tab-register" class="tab">Registrera</button>
+      </div>
+
+      <form id="loginForm" class="auth-form">
+        <label>Användarnamn</label>
+        <input id="loginUsername" type="text" autocomplete="username" required />
+        <label>Lösenord</label>
+        <input id="loginPassword" type="password" autocomplete="current-password" required />
+        <button type="submit" class="btn btn-primary">Logga in</button>
+      </form>
+
+      <form id="registerForm" class="auth-form hidden">
+        <label>Användarnamn <small>(3–16 tecken, a-z/0-9/_)</small></label>
+        <input id="regUsername" type="text" required />
+        <label>Alias <small>(det smeknamn du visas med)</small></label>
+        <input id="regAlias" type="text" required />
+        <label>Lösenord <small>(minst 6 tecken)</small></label>
+        <input id="regPassword" type="password" required />
+        <button type="submit" class="btn btn-primary">Gå in i underjorden</button>
+      </form>
+
+      <p id="authMsg" class="auth-msg"></p>
+      <p class="muted">Starta en gammal klassiker inspirerad av DeKrim – helt i din webbläsare.</p>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const tabs = ["login", "register"];
+    function showTab(t) {
+      tabs.forEach((x) => $("tab-" + x).classList.toggle("active", x === t));
+      $("loginForm").classList.toggle("hidden", t !== "login");
+      $("registerForm").classList.toggle("hidden", t !== "register");
+      $("authMsg").textContent = "";
+    }
+    $("tab-login").onclick = () => showTab("login");
+    $("tab-register").onclick = () => showTab("register");
+
+    async function api(url, body) {
+      const r = await fetch(url, {
+        method: body ? "POST" : "GET",
+        headers: body ? { "Content-Type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const j = await r.json().catch(() => ({}));
+      return { code: r.status, j };
+    }
+
+    function showMsg(t) { $("authMsg").textContent = t; }
+
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { code, j } = await api("/api/auth/login", {
+        username: $("loginUsername").value,
+        password: $("loginPassword").value,
+      });
+      if (code === 200) { location.href = "/spel"; }
+      else showMsg(j.error || "Kunde inte logga in.");
+    });
+
+    $("registerForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const { code, j } = await api("/api/auth/register", {
+        username: $("regUsername").value,
+        alias: $("regAlias").value,
+        password: $("regPassword").value,
+      });
+      if (code === 200) { location.href = "/spel"; }
+      else showMsg(j.error || "Kunde inte registrera.");
+    });
+
+    // Redan inloggad?
+    fetch("/api/me").then((r) => r.json()).then((me) => {
+      if (me && me.id) location.href = "/spel";
+    }).catch(() => {});
+  </script>
+</body>
+</html>

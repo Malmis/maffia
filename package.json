@@ -1,0 +1,17 @@
+{
+  "name": "maffia",
+  "version": "1.0.0",
+  "description": "DeKrim-inspirerat webbaserat maffiaspel (svensk text)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "fuska": "node admin.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "cookie-parser": "^1.4.6"
+  }
+}

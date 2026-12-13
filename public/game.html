@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAFFIA – Din empire</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="game-body">
+  <header class="topbar">
+    <div class="topbrand">MAF<span class="red">F</span>IA</div>
+    <div id="topStats" class="topstats"></div>
+    <button id="logoutBtn" class="btn btn-ghost">Logga ut</button>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar">
+      <button class="nav" data-page="overview">📋 Översikt</button>
+      <button class="nav" data-page="crimes">💥 Brott</button>
+      <button class="nav" data-page="quests">🎯 Uppdrag</button>
+      <button class="nav" data-page="train">🏋️ Träning</button>
+      <button class="nav" data-page="attack">⚔️ Attacker</button>
+      <button class="nav" data-page="chase">🏎️ Biljakt</button>
+      <button class="nav" data-page="heist">💣 Råna ställen</button>
+      <button class="nav" data-page="bombs">🧨 Bomber</button>
+      <button class="nav" data-page="jail">🔒 Fängelse</button>
+      <button class="nav" data-page="shop">🏦 Butik</button>
+      <button class="nav" data-page="cars">🚗 Fordon</button>
+      <button class="nav" data-page="gang">🖤 Gäng</button>
+      <button class="nav" data-page="territories">🗺️ Territorier</button>
+      <button class="nav" data-page="dictator">👑 Diktator</button>
+      <button class="nav" data-page="wanted">🚨 Polisjakt</button>
+      <button class="nav" data-page="pm">✉️ Meddelanden</button>
+      <button class="nav" data-page="bank">💰 Bank</button>
+      <button class="nav" data-page="leaderboard">🏆 Ranking</button>
+      <button class="nav" data-page="admin">🛠️ Admin</button>
+    </nav>
+
+    <div class="contentwrap">
+      <div id="log" class="log"></div>
+      <main id="content" class="content"></main>
+    </div>
+  </div>
+
+  <footer class="chatbar">
+    <div id="chatList" class="chatlist"></div>
+    <form id="chatForm">
+      <input id="chatInput" placeholder="Prata med staden… (Enter för att skicka)" maxlength="300" />
+      <button class="btn btn-primary">Skicka</button>
+    </form>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

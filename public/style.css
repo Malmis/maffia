@@ -1,0 +1,154 @@
+/* =============================================================
+   MAFFIA – mörk maffiastil
+   ============================================================= */
+:root {
+  --bg: #0d0b09;
+  --bg2: #171310;
+  --panel: #1d1814;
+  --border: #332a22;
+  --gold: #d8b45a;
+  --gold-bright: #e8c877;
+  --red: #b3302a;
+  --text: #e9e0d0;
+  --muted: #a4947f;
+  --hp: #58b368;
+  --en: #e0a13c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  background: radial-gradient(1200px 600px at 70% -10%, #241b12 0%, var(--bg) 55%);
+  color: var(--text);
+}
+
+/* ---------- Inloggning ---------- */
+.login-body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; }
+.login-wrap { max-width: 760px; width: 100%; text-align: center; }
+.brand h1 { font-size: 72px; letter-spacing: 8px; margin: 0 0 8px; color: var(--gold); text-shadow: 0 0 30px rgba(216,180,90,.25); }
+.red { color: var(--red); }
+.tagline { color: var(--muted); font-size: 18px; margin: 0 0 26px; }
+.login-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; max-width: 400px; margin: 0 auto; text-align: left; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+.tab { flex: 1; padding: 10px; background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); cursor: pointer; font-size: 15px; }
+.tab.active { background: var(--bg2); border-color: var(--gold); color: var(--gold); font-weight: 600; }
+.auth-form { display: flex; flex-direction: column; gap: 6px; }
+.auth-form label { color: var(--muted); font-size: 13px; }
+.auth-form label small { opacity: .7; }
+.auth-form input { padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); color: var(--text); font-size: 15px; }
+.auth-form input:focus { outline: none; border-color: var(--gold); }
+.auth-msg { color: var(--red); min-height: 20px; font-size: 14px; }
+.muted { color: var(--muted); }
+.hidden { display: none; }
+
+/* ---------- Layout ---------- */
+.game-body { display: flex; flex-direction: column; height: 100vh; }
+.topbar { display: flex; align-items: center; gap: 20px; padding: 12px 20px; background: rgba(0,0,0,.45); border-bottom: 1px solid var(--border); }
+.topbrand { font-size: 26px; font-weight: 700; color: var(--gold); letter-spacing: 3px; }
+.topstats { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; flex: 1; font-size: 14px; }
+.stat b { color: var(--gold-bright); }
+.layout { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 210px; background: rgba(0,0,0,.35); border-right: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.sidebar .nav { text-align: left; padding: 12px 14px; border: none; background: none; color: var(--text); border-radius: 8px; cursor: pointer; font-size: 15px; }
+.sidebar .nav:hover { background: var(--bg2); }
+.sidebar .nav.active { background: var(--bg2); border-left: 3px solid var(--gold); color: var(--gold); font-weight: 600; }
+.contentwrap { flex: 1; overflow-y: auto; padding: 24px 24px 0; min-width: 0; }
+.content { flex: 1; }
+.log { position: sticky; top: 0; z-index: 6; padding: 8px 0 12px; background: linear-gradient(var(--bg), transparent); max-height: 32vh; overflow-y: auto; }
+
+/* ---------- Paneler & kort ---------- */
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+h2 { margin-top: 0; color: var(--gold); }
+h3 { margin: 18px 0 10px; color: var(--gold-bright); }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.crime, .target, .shop-row, .gear-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; }
+.shop-row { flex-wrap: wrap; }
+.crime-info { display: flex; flex-direction: column; }
+.actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.stats-grid, .train-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-top: 14px; }
+.statbox { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+.statbox span { color: var(--muted); font-size: 12px; display: block; }
+.statbox b { font-size: 20px; color: var(--gold-bright); }
+.train-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.train-card h3 { margin-top: 0; }
+.bank-grid { display: flex; gap: 12px; margin: 14px 0; }
+.bank-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.bank-actions input { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); color: var(--text); }
+
+/* ---------- Knappar ---------- */
+.btn { padding: 9px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); color: var(--text); cursor: pointer; font-size: 14px; }
+.btn:hover:not(:disabled) { border-color: var(--gold); color: var(--gold); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.btn-primary { background: var(--gold); color: #241d0f; font-weight: 600; border-color: var(--gold); }
+.btn-primary:hover { background: var(--gold-bright); color: #241d0f; border-color: var(--gold-bright); }
+.btn-danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+.btn-danger:hover { background: #c73b35; }
+.btn-ghost { background: none; }
+.tag { font-size: 11px; background: rgba(88,179,104,.2); color: var(--hp); padding: 3px 8px; border-radius: 6px; border: 1px solid var(--hp); }
+.equipped { border-color: var(--hp); }
+.price { color: var(--gold-bright); }
+.divider { height: 1px; background: var(--border); margin: 16px 0; }
+
+/* ---------- Status ---------- */
+.barwrap { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.barlabel { font-size: 11px; font-weight: 700; width: 22px; }
+.bar { width: 70px; height: 10px; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.fill { display: block; height: 100%; }
+.fill.hp { background: linear-gradient(90deg, #3f8f4f, var(--hp)); }
+.fill.en { background: linear-gradient(90deg, #b97d23, var(--en)); }
+.xpwrap { height: 10px; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin: 8px 0 4px; }
+.xpf { height: 100%; background: linear-gradient(90deg, #7a5a22, var(--gold)); }
+.banner { padding: 10px 14px; border-radius: 8px; margin: 10px 0; font-weight: 600; }
+.jail-banner { background: rgba(179,48,42,.15); border: 1px solid var(--red); color: #f2a29e; }
+.inj-banner { background: rgba(224,161,60,.12); border: 1px solid var(--en); color: #f0cf9a; }
+.wanted-banner { background: rgba(179,48,42,.12); border: 1px solid #8a3a36; color: #f0b0ab; }
+.nav-alert { color: var(--red) !important; font-weight: 700; }
+.gang-tag { margin-left: 8px; vertical-align: middle; }
+.quest-row, .pm-row, .cellmate, .wanted-lvl {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 14px; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+}
+.quest-info { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.pm-row { display: block; }
+.pm-row.unread { border-color: var(--gold); background: rgba(216,180,90,.08); }
+.wanted-levels { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.wanted-lvl { flex: 1; min-width: 120px; justify-content: center; opacity: .45; }
+.wanted-lvl.active { opacity: 1; border-color: var(--red); }
+.panel-inner { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin: 12px 0; }
+.sidebar { overflow-y: auto; }
+.chase-meters { display: grid; gap: 10px; margin: 14px 0; }
+.chase-log { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; max-height: 140px; overflow-y: auto; font-size: 13px; margin-bottom: 12px; }
+.chase-log div { margin-bottom: 4px; color: var(--muted); }
+.chase-actions { flex-wrap: wrap; }
+.xpf.heat { background: linear-gradient(90deg, #7a2a22, var(--red)); }
+
+/* ---------- Logg ---------- */
+.log-msg { padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 14px; background: var(--bg2); border-left: 3px solid var(--gold); }
+.log-msg.err { border-left-color: var(--red); color: #f2b3ae; }
+.log-msg.ok { color: #d7f0dc; }
+
+/* ---------- Ranking & tabeller ---------- */
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--border); text-align: left; font-size: 14px; }
+th { color: var(--muted); font-weight: 500; }
+tr.you td { background: rgba(216,180,90,.1); color: var(--gold-bright); }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } .sidebar { width: 150px; } }
+
+/* ---------- Chatt ---------- */
+.chatbar { border-top: 1px solid var(--border); background: rgba(0,0,0,.45); padding: 8px 20px; display: flex; flex-direction: column; gap: 6px; }
+.chatlist { max-height: 76px; overflow-y: auto; font-size: 13px; line-height: 1.5; }
+.chat-msg b { color: var(--gold-bright); }
+#chatForm { display: flex; gap: 8px; }
+#chatInput { flex: 1; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); color: var(--text); }
+
+/* ---------- Admin ---------- */
+.admin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 14px 0; }
+.admin-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.admin-grid input, .admin-grid select { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg2); color: var(--text); font-size: 14px; }
+.admin-grid input:focus, .admin-grid select:focus { outline: none; border-color: var(--gold); }
+
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 6px; }
+::-webkit-scrollbar-track { background: transparent; }

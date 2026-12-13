@@ -1,0 +1,6 @@
+node_modules/
+maffia.db
+maffia.db-wal
+maffia.db-shm
+*.log
+*.bak
