@@ -569,6 +569,7 @@ async function pageShop() {
       <div>
         ${g.equipped ? `<span class="tag">Utrustad</span> <button class="btn btn-sm" data-equip="${g.id}" data-eq="0">Ta av</button>`
           : `<button class="btn btn-sm" data-equip="${g.id}" data-eq="1">Utrusta</button>`}
+        <button class="btn btn-danger btn-sm" data-sell-gear="${g.id}">Sälj (${fmt(Math.floor((it.cost || 1000) * 0.5))} 💵)</button>
       </div></div>`;
   };
 
@@ -599,7 +600,7 @@ async function pageShop() {
     <button class="btn btn-sm" data-buy="${in_.kind}" data-item="${in_.id}" ${ME.reputation < in_.rep ? "disabled" : ""}>Köp</button></div>`).join("");
   const invOwned = j.inv.map((g) => {
     const it = j.investments.find((i) => i.id === g.item_id);
-    return `<div class="inv-owned"><b>${it ? it.name : g.item_id}</b> <span class="muted">+${fmt(it ? it.income : 0)}/${it ? it.incomeEvery / 3600000 : 0}h</span></div>`;
+    return `<div class="inv-owned"><span><b>${it ? it.name : g.item_id}</b> <span class="muted">+${fmt(it ? it.income : 0)}/${it ? it.incomeEvery / 3600000 : 0}h</span></span> <button class="btn btn-danger btn-sm" data-sell-inv="${g.id}">Sälj (${fmt(Math.floor((it?.cost || 10000) * 0.5))} 💵)</button></div>`;
   }).join("") || '<p class="muted">Inga ägda verksamheter ännu.</p>';
 
   content.innerHTML = `<div class="panel"><h2>🏦 Butik & Investeringar</h2>
@@ -622,6 +623,16 @@ async function pageShop() {
   });
   content.querySelectorAll("[data-equip]").forEach((b) => b.onclick = async () => {
     await api("/api/equip", { gearId: Number(b.dataset.equip), equip: b.dataset.eq === "1" });
+    await refreshMe(); pageShop();
+  });
+  content.querySelectorAll("[data-sell-gear]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/sell/gear", { gearId: Number(b.dataset.sellGear) });
+    if (r.code === 200) log(`💵 Sålde ${r.j.name} för ${fmt(r.j.price)} 💵!`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageShop();
+  });
+  content.querySelectorAll("[data-sell-inv]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/sell/invest", { invId: Number(b.dataset.sellInv) });
+    if (r.code === 200) log(`💵 Sålde ${r.j.name} för ${fmt(r.j.price)} 💵!`); else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageShop();
   });
 }
@@ -672,7 +683,8 @@ async function pageGang() {
     const left = Math.max(0, Math.ceil((j.war.ends_at - Date.now()) / 3600000));
     warHtml = `<div class="banner wanted-banner">⚔️ Gängkrig: [${j.war.tag_a}] ${j.war.name_a} ${j.war.score_a}–${j.war.score_b} [${j.war.tag_b}] ${j.war.name_b}
       · ~${left}h kvar. Attackera, råna och bomba fiender för poäng! Vinnaren tar 15% av förlorarens gängkassa.
-      <button class="btn btn-sm btn-danger" data-go="bombs">🧨 Bomber</button></div>`;
+      <button class="btn btn-sm btn-danger" data-go="bombs">🧨 Bomber</button>
+      <button class="btn btn-sm" id="btn-cancel-war">🕊️ Avbryt gängkrig</button></div>`;
   }
   const warsList = (j.wars || []).map((w) => {
     const left = Math.max(0, Math.ceil((w.ends_at - Date.now()) / 3600000));
@@ -790,6 +802,12 @@ async function pageGang() {
     else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageGang();
   });
+  const btnCancelWar = content.querySelector("#btn-cancel-war");
+  if (btnCancelWar) btnCancelWar.onclick = async () => {
+    const r = await api("/api/gang", { action: "cancel_war" });
+    if (r.code === 200) log("🕊️ Gängkriget avbröts!"); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageGang();
+  };
 }
 
 // ---------- Bomber ----------
@@ -945,6 +963,7 @@ async function pageRestaurants() {
         ${!r.owner ? `<button class="btn btn-sm" data-rbuy="${r.id}">Köp (${fmt(r.cost)} 💵)</button>` : ""}
         ${isMine ? `<button class="btn btn-sm" data-rcollect="${r.id}">Hämta intäkt</button>` : ""}
         ${isMine ? `<button class="btn btn-sm" data-rbooth="${r.id}">🚪 Öppna bås (20 000 💵)</button>` : ""}
+        ${isMine ? `<button class="btn btn-danger btn-sm" data-rsell="${r.id}">Sälj</button>` : ""}
         <button class="btn btn-danger btn-sm" data-rrob="${r.id}">Råna (20⚡)</button>
         <button class="btn btn-sm" data-rextort="${r.id}" ${!j.myGang ? "disabled" : ""}>💣 Hota & Ta dörren (25⚡)</button>
         ${!isMine ? `<button class="btn btn-danger btn-sm" data-rtake="${r.id}" ${!j.myGang ? "disabled" : ""}>Ta över (35⚡)</button>` : ""}
@@ -997,7 +1016,7 @@ async function pageRestaurants() {
   });
   const btnOpen = content.querySelector("#btn-open-rest");
   if (btnOpen) btnOpen.onclick = async () => {
-    const r = await api("/api/restaurants/open");
+    const r = await api("/api/restaurants/open", {});
     if (r.code === 200) log(`🏗️ Du öppnade den nya restaurangen ${r.j.name}!`);
     else log(`⚠️ ${r.j?.error || `Fel (${r.code}) – starta om servern om den inte laddat nya rutter.`}`, false);
     await refreshMe(); pageRestaurants();
@@ -1006,6 +1025,11 @@ async function pageRestaurants() {
     const r = await api("/api/restaurants/booth", { id: b.dataset.rbooth });
     if (r.code === 200) log(`🚪 Du öppnade bås på restaurangen och gick +${fmt(r.j.profit)} 💵 i vinst!`);
     else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  content.querySelectorAll("[data-rsell]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/sell", { id: b.dataset.rsell });
+    if (r.code === 200) log(`💵 Sålde ${r.j.name} för ${fmt(r.j.price)} 💵!`); else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageRestaurants();
   });
 }
@@ -1024,6 +1048,7 @@ async function pageHotels() {
       <div class="row-actions">
         ${!h.owner ? `<button class="btn btn-sm" data-hbuy="${h.id}">Köp (${fmt(h.cost)} 💵)</button>` : ""}
         ${isMine ? `<button class="btn btn-sm" data-hcollect="${h.id}">Hämta intäkt</button>` : ""}
+        ${isMine ? `<button class="btn btn-danger btn-sm" data-hsell="${h.id}">Sälj</button>` : ""}
         <button class="btn btn-sm" data-hrest="${h.id}">🛏️ Hyr VIP-rum (3 000 💵)</button>
         <button class="btn btn-danger btn-sm" data-hparty="${h.id}">🥂 VIP-fest (20⚡)</button>
       </div>
@@ -1051,6 +1076,11 @@ async function pageHotels() {
     const r = await api("/api/hotels/party", { id: b.dataset.hparty });
     if (r.code === 200) log(`🥂 VIP-festen gav ${fmt(r.j.cash)} 💵 (+30 XP, +5⭐)!${r.j.leveled ? " – NIVÅUPP! 🎉" : ""}`);
     else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageHotels();
+  });
+  content.querySelectorAll("[data-hsell]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hotels/sell", { id: b.dataset.hsell });
+    if (r.code === 200) log(`💵 Sålde ${r.j.name} för ${fmt(r.j.price)} 💵!`); else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageHotels();
   });
 }

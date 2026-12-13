@@ -1245,6 +1245,39 @@ function createRouter() {
     res.status(400).json({ error: "Ogiltig typ." });
   });
 
+  r.post("/sell/gear", (req, res) => {
+    const u = loadPlayer(req);
+    const g = db.prepare("SELECT * FROM gear WHERE id=? AND user_id=?").get(req.body?.gearId, u.id);
+    if (!g) return res.status(400).json({ error: "Utrustning hittades inte." });
+    const it = itemById[g.kind]?.[g.item_id];
+    const price = Math.floor((it?.cost || 1000) * 0.5);
+    db.prepare("DELETE FROM gear WHERE id=?").run(g.id);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(price, u.id);
+    res.json({ ok: true, name: it?.name || g.item_id, price });
+  });
+
+  r.post("/sell/car", (req, res) => {
+    const u = loadPlayer(req);
+    const v = db.prepare("SELECT * FROM vehicles WHERE id=? AND user_id=?").get(req.body?.carId, u.id);
+    if (!v) return res.status(400).json({ error: "Fordon hittades inte." });
+    const it = itemById.car?.[v.car_id];
+    const price = Math.floor((it?.cost || 5000) * 0.5);
+    db.prepare("DELETE FROM vehicles WHERE id=?").run(v.id);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(price, u.id);
+    res.json({ ok: true, name: it?.name || v.car_id, price });
+  });
+
+  r.post("/sell/invest", (req, res) => {
+    const u = loadPlayer(req);
+    const inv = db.prepare("SELECT * FROM player_invest WHERE id=? AND user_id=?").get(req.body?.invId, u.id);
+    if (!inv) return res.status(400).json({ error: "Verksamhet hittades inte." });
+    const it = INVESTMENTS.find((x) => x.id === inv.item_id);
+    const price = Math.floor((it?.cost || 10000) * 0.5);
+    db.prepare("DELETE FROM player_invest WHERE id=?").run(inv.id);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(price, u.id);
+    res.json({ ok: true, name: it?.name || inv.item_id, price });
+  });
+
   r.post("/equip", (req, res) => {
     const { gearId, equip, carId, equipCar } = req.body || {};
     if (carId !== undefined) {
@@ -2045,6 +2078,15 @@ function createRouter() {
       return res.json({ ok: true, withdrawn: amt });
     }
 
+    if (action === "cancel_war") {
+      const myGang = getGang(u.id);
+      if (!myGang) return res.status(400).json({ error: "Du är inte med i ett gäng." });
+      if (myGang.role !== "Ledare") return res.status(400).json({ error: "Bara gängledaren kan avbryta ett krig." });
+      const w = db.prepare("SELECT * FROM gang_wars WHERE status='active' AND (attacker_id=? OR defender_id=?)").get(myGang.id, myGang.id);
+      if (!w) return res.status(400).json({ error: "Inget aktivt gängkrig att avbryta." });
+      db.prepare("UPDATE gang_wars SET status='ended', ends_at=? WHERE id=?").run(Date.now(), w.id);
+      return res.json({ ok: true });
+    }
     if (action === "war") {
       const mine = getGang(u.id);
       if (!mine || mine.role !== "leader") return res.status(400).json({ error: "Bara ledaren kan starta krig." });
@@ -2552,6 +2594,30 @@ function createRouter() {
     res.json({ ok: true, cash, leveled });
   });
 
+  r.post("/restaurants/sell", (req, res) => {
+    const u = loadPlayer(req);
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id) || { name: id, cost: 45_000 };
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!row || row.owner_user_id !== u.id) return res.status(400).json({ error: "Du äger inte denna restaurang." });
+    const price = Math.floor(def.cost * 0.5);
+    db.prepare("UPDATE restaurants SET owner_user_id=0, security_gang_id=0 WHERE id=?").run(id);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(price, u.id);
+    res.json({ ok: true, name: def.name, price });
+  });
+
+  r.post("/hotels/sell", (req, res) => {
+    const u = loadPlayer(req);
+    const id = req.body?.id;
+    const def = HOTELS.find((x) => x.id === id) || { name: id, cost: 40_000 };
+    const row = db.prepare("SELECT * FROM hotels WHERE id=?").get(id);
+    if (!row || row.owner_user_id !== u.id) return res.status(400).json({ error: "Du äger inte detta hotell." });
+    const price = Math.floor(def.cost * 0.5);
+    db.prepare("UPDATE hotels SET owner_user_id=0 WHERE id=?").run(id);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(price, u.id);
+    res.json({ ok: true, name: def.name, price });
+  });
+
   r.get("/territories", (req, res) => {
     loadPlayer(req);
     const mine = getGang(req.userId);
@@ -2603,6 +2669,18 @@ function createRouter() {
   });
 
   // ---------- Privatmeddelanden ----------
+  r.post("/territories/sell", (req, res) => {
+    const u = loadPlayer(req);
+    const myGang = getGang(u.id);
+    if (!myGang) return res.status(400).json({ error: "Du är inte med i ett gäng." });
+    const t = db.prepare("SELECT * FROM territories WHERE id=? AND owner_gang_id=?").get(req.body?.territoryId, myGang.id);
+    if (!t) return res.status(400).json({ error: "Ditt gäng äger inte detta territorium." });
+    const price = 25_000;
+    db.prepare("UPDATE territories SET owner_gang_id=0 WHERE id=?").run(t.id);
+    db.prepare("UPDATE gangs SET treasury=treasury+? WHERE id=?").run(price, myGang.id);
+    res.json({ ok: true, price });
+  });
+
   r.get("/pm", (req, res) => {
     const u = loadPlayer(req);
     const inbox = db.prepare(`
