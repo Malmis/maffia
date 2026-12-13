@@ -597,7 +597,7 @@ async function pageShop() {
       v.rep ? `+${v.rep}⭐` : "",
       v.wanted ? `+${v.wanted}🚨` : "",
     ].filter(Boolean).join(" ");
-    const icon = v.category === "hora" ? "💋" : v.category === "strippa" ? "💃" : "💊";
+    const icon = v.category === "hora" ? "💋" : v.category === "strippa" ? "💃" : v.category === "tat" ? "🖋️" : v.category === "chase" ? "💣" : "💊";
     return `<div class="shop-row">
       <span>${icon} <b>${v.name}</b> <span class="muted">${fx}</span></span>
       <span class="price">${fmt(v.cost)} 💵</span>

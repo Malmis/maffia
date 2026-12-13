@@ -71,6 +71,7 @@ const WEAPONS = [
   { id: "pistol",      name: "Pistol",             cost: 9_000,   atk: 18  },
   { id: "revolver",    name: "Revolver",           cost: 18_000,  atk: 30  },
   { id: "hagla",       name: "Hagelbrakare",       cost: 40_000,  atk: 55  },
+  { id: "handgranat",  name: "Handgranat",         cost: 65_000,  atk: 75  },
   { id: "ksp",         name: "Kulsprutepistol",    cost: 95_000,  atk: 95  },
   { id: "prickskytt",  name: "Prickskyttegevär",   cost: 220_000, atk: 160 },
   { id: "automat",     name: "Automatkarbin",      cost: 480_000, atk: 240 },
@@ -117,6 +118,16 @@ const VICES = [
   // Horor
   { id: "hora_gata",      category: "hora",    name: "Gatuhora",            cost: 2_000,  energy: 25, health: 10, rep: 0, wanted: 0 },
   { id: "hora_eskort",    category: "hora",    name: "Lyxeskort",           cost: 6_500,  energy: 50, health: 25, rep: 2, wanted: 0 },
+  { id: "hora_manlig",    category: "hora",    name: "Manlig eskort",       cost: 4_500,  energy: 40, health: 20, rep: 2, wanted: 0 },
+  // Tatueringar & Piercingar
+  { id: "tat_ansikte",    category: "tat",     name: "Tatuera gängnamn i ansiktet", cost: 12_000, energy: 0, health: 0, rep: 12, wanted: 2 },
+  { id: "tat_rygg",       category: "tat",     name: "Tatuera gängnamn på ryggen",  cost: 8_000,  energy: 0, health: 0, rep: 8,  wanted: 0 },
+  { id: "tat_rumpa",      category: "tat",     name: "Tatuera gängnamn på rumpan",  cost: 5_000,  energy: 0, health: 0, rep: 5,  wanted: 0 },
+  { id: "pierce_nasa",    category: "tat",     name: "Näspiercing",                 cost: 2_500,  energy: 0, health: 0, rep: 3,  wanted: 0 },
+  { id: "pierce_brost",   category: "tat",     name: "Bröstvårtspiercing",          cost: 4_000,  energy: 0, health: 0, rep: 5,  wanted: 0 },
+  // Polisjakt-utrustning
+  { id: "rokbomb",        category: "chase",   name: "Rökbomb (polisjakt)",         cost: 8_000,  energy: 0, health: 0, rep: 1,  wanted: -3 },
+  { id: "fotanglar",      category: "chase",   name: "Fotanglar (polisjakt)",       cost: 10_000, energy: 0, health: 0, rep: 1,  wanted: -4 },
   // Strippor
   { id: "strippa_privat", category: "strippa", name: "Strippa (Privatdans)",cost: 3_500,  energy: 35, health: 15, rep: 1, wanted: 0 },
   { id: "strippa_vip",    category: "strippa", name: "Strippa (VIP-show)",  cost: 9_000,  energy: 65, health: 30, rep: 4, wanted: 0 },
