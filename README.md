@@ -23,13 +23,13 @@ Databasen sparas i `maffia.db` (skapas automatiskt vid första start tillsammans
 - **Brott & Nattliv** – från fickstöld till imperiekapning, plus **Rysk Roulette**, **Lönnmordskontrakt**, **Eskort**, **Hallick**, **Telefonkiosk** och **Drogutdelning**. Ger pengar, XP, rykte och wanted.
 - **Dagliga uppdrag** – löpande uppdrag med olika svårighetsgrad (Lätt, Medel, Svår, Extrem) – nya uppdrag kommer in direkt när du hämtar en belöning.
 - **Träning** – bygg upp styrka och försvar.
-- **Attacker** – slå ner NPC:er och spelare, **Utpressa**, lägg **Bakhåll**, **Stjäl bil** eller **Kidnappa** för lösen (ger krigspoäng under gängkrig).
+- **Attacker** – slå ner NPC:er och spelare, **Utpressa**, lägg **Bakhåll**, **Stjäl bil**, **Kidnappa** för lösen eller **Ge pengar** till andra spelare (ger krigspoäng under gängkrig).
 - **Biljakt** – skaka av dig polisen i intensiva biljakter.
 - **Rån (Heist)** – råna andra spelares verksamheter och fastigheter.
 - **Fängelse & Sjukhus** – muta vakten, försök rymma (bil hjälper) eller vänta i fängelset; betala vård på sjukhuset för att bli utskriven direkt när du är skadad.
-- **Butik & investeringar** – vapen, skydd, **Nattliv & Knark** (horor, strippor, droger inkl. magiska svampar) samt verksamheter med passiv inkomst.
-- **Fordon** – bilar ger bonus på brott, rymning och wanted-sänkning.
-- **Gäng** – skapa/gå med, gemensam kassa, starta **gängkrig** (24h) mot rivaler;
+- **Butik & investeringar** – vapen, skydd, **Nattliv & Knark** (horor, strippor, droger inkl. magiska svampar) samt verksamheter med passiv inkomst (med ägarbegränsningar och risk att förlora tillgångar vid gripanden/förluster).
+- **Fordon, Garage & Bilverkstad** – bilar ger bonus på brott, rymning och wanted-sänkning; jobba i svart bilverkstad eller trimma din bil.
+- **Gäng** – skapa/ansök (kräver >100 000 kr i gängkassan, med granskning av ledaren), värva medlemmar mot muta, gemensam kassa, starta eller avbryt **gängkrig** (24h) mot rivaler;
   tre NPC-gäng (SBR, NRG, HMN) finns från start så det alltid finns motståndare.
   Ledaren förklarar krig på Gängsidan (30⚡) – attacker, rån, raids och bomber ger krigspoäng.
 - **Bomber** – köp rörbomb, bilbomb eller plastisk sprängladdning och **placera ut** dem hos
@@ -42,7 +42,7 @@ Databasen sparas i `maffia.db` (skapas automatiskt vid första start tillsammans
 - **Diktator** – genomför statskupp, ta makten över staden, sätt skattesats och hämta skatteintäkter.
 - **Polisjakt (wanted)** – högre nivå = högre fängelserisk; muta eller vänta.
 - **Privatmeddelanden** – chatta direkt med andra spelare.
-- **Bank** – skydda pengar och tjäna ränta.
+- **Bank & Bankomat** – skydda pengar och tjäna ränta, ta ut kontanter i bankomat, ta snabblån upp till 100 000 kr (35 % ränta, risk för personlig konkurs & avrättning), eller råna/spräng bankomater och banker.
 - **Ranking** – förmögenhet, rykte och mest efterlysta.
 - **Chatt & Adminpanel** – stadens globala kanal samt adminverktyg för spelhantering.
 

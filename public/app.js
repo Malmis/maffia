@@ -334,6 +334,7 @@ async function pageAttack() {
         <button class="btn btn-sm" data-carjack="${t.id}" ${t.same_gang ? "disabled" : ""}>🚗 Stjäl bil (25⚡)</button>
         <button class="btn btn-danger btn-sm" data-kidnap="${t.id}" ${t.same_gang ? "disabled" : ""}>🚐 Kidnappa (30⚡)</button>
         <button class="btn btn-danger btn-sm" data-bomb="${t.id}" ${t.same_gang ? "disabled" : ""}>🧨 Bomba</button>
+        <button class="btn btn-sm" data-give="${t.id}">💸 Ge pengar</button>
       </div>
     </div>`).join("");
   content.innerHTML = `<div class="panel"><h2>⚔️ Attacker</h2>
@@ -391,6 +392,14 @@ async function pageAttack() {
   content.querySelectorAll("[data-bomb]").forEach((b) => b.onclick = () => {
     bombPreselect = { targetType: "player", targetId: String(b.dataset.bomb) };
     go("bombs");
+  });
+  content.querySelectorAll("[data-give]").forEach((b) => b.onclick = async () => {
+    const amt = Number(prompt("Hur mycket pengar vill du ge?"));
+    if (!amt || amt <= 0) return;
+    const r = await api("/api/transfer", { targetId: Number(b.dataset.give), amount: amt });
+    if (r.code === 200) log(`💸 Du gav ${fmt(r.j.amount)} 💵 till ${r.j.target}!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAttack();
   });
 }
 
@@ -659,7 +668,14 @@ async function pageCars() {
   content.innerHTML = `<div class="panel"><h2>🚗 Fordon</h2>
     <p class="muted">Bilar ger bonus på brott, rymning från fängelse och sänkning av wanted. Kontanter: <b>${fmt(j.cash)}</b></p>
     <h3>Garage</h3><div class="list">${owned}</div>
-    <h3>Bilhandlare</h3><div class="list">${shop}</div></div>`;
+    <h3>Bilhandlare</h3><div class="list">${shop}</div>
+    <h3>🔧 Garage & Bilverkstad</h3>
+    <p class="muted">Jobba i en svart bilverkstad för snabba pengar eller trimma din utrustade bil.</p>
+    <div class="row-actions">
+      <button class="btn btn-sm" id="btn-ws-work">🛠️ Jobba i bilverkstad (20⚡)</button>
+      <button class="btn btn-sm" id="btn-ws-tune">🔧 Trimma utrustad bil (10 000 💵)</button>
+    </div>
+  </div>`;
 
   content.querySelectorAll("[data-buy]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/buy", { type: "car", itemId: b.dataset.buy });
@@ -671,6 +687,20 @@ async function pageCars() {
     await api("/api/equip", { carId: Number(b.dataset.car), equipCar: b.dataset.eq === "1" });
     await refreshMe(); pageCars();
   });
+  const btnWsWork = content.querySelector("#btn-ws-work");
+  if (btnWsWork) btnWsWork.onclick = async () => {
+    const r = await api("/api/cars/workshop", { mode: "work" });
+    if (r.code === 200) log(`🛠️ Du jobbade i bilverkstaden och tjänade ${fmt(r.j.cash)} 💵 (+25 XP, +3⭐)!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageCars();
+  };
+  const btnWsTune = content.querySelector("#btn-ws-tune");
+  if (btnWsTune) btnWsTune.onclick = async () => {
+    const r = await api("/api/cars/workshop", { mode: "tune" });
+    if (r.code === 200) log(`🔧 Du trimmade din ${r.j.car} (+20 XP, +3⭐)!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageCars();
+  };
 }
 
 // ---------- Gäng ----------
@@ -752,6 +782,7 @@ async function pageGang() {
       ${(j.mine.role === "leader" || j.mine.role === "officer") ? '<button class="btn" id="gangWd">Ta ut</button>' : ""}
       <button class="btn btn-danger" id="gangLeave">Lämna gäng</button>
     </div>
+    <p><button class="btn btn-sm" id="btn-recruit-gang">🤝 Värva medlem (50 000 💵 muta)</button></p>
     <h3>Medlemmar</h3><div class="list">${members}</div>
     <h3>⚔️ Starta gängkrig &amp; rivaler</h3>
     <p class="muted">${j.war
@@ -806,6 +837,13 @@ async function pageGang() {
   if (btnCancelWar) btnCancelWar.onclick = async () => {
     const r = await api("/api/gang", { action: "cancel_war" });
     if (r.code === 200) log("🕊️ Gängkriget avbröts!"); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageGang();
+  };
+  const btnRecruit = content.querySelector("#btn-recruit-gang");
+  if (btnRecruit) btnRecruit.onclick = async () => {
+    const r = await api("/api/gang", { action: "recruit" });
+    if (r.code === 200) log(`🤝 Du mutade ${r.j.alias} med ${fmt(r.j.bribe)} 💵 – nu medlem i gänget!`);
+    else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageGang();
   };
 }
@@ -1051,6 +1089,7 @@ async function pageHotels() {
         ${isMine ? `<button class="btn btn-danger btn-sm" data-hsell="${h.id}">Sälj</button>` : ""}
         <button class="btn btn-sm" data-hrest="${h.id}">🛏️ Hyr VIP-rum (3 000 💵)</button>
         <button class="btn btn-danger btn-sm" data-hparty="${h.id}">🥂 VIP-fest (20⚡)</button>
+        ${!isMine ? `<button class="btn btn-sm" data-hbankrupt="${h.id}">📉 Hota med konkurs (20⚡)</button>` : ""}
       </div>
     </div>`;
   }).join("");
@@ -1082,6 +1121,97 @@ async function pageHotels() {
     const r = await api("/api/hotels/sell", { id: b.dataset.hsell });
     if (r.code === 200) log(`💵 Sålde ${r.j.name} för ${fmt(r.j.price)} 💵!`); else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageHotels();
+  });
+  content.querySelectorAll("[data-hbankrupt]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hotels/bankrupt", { id: b.dataset.hbankrupt });
+    if (r.code === 200) {
+      if (r.j.bankrupted) log(`📉 ${r.j.name} drog in för lite pengar – försattes i konkurs och lades ned!`);
+      else log(`📉 Du hotade ${r.j.name} med konkurs och fick ${fmt(r.j.settlement)} 💵 i förlikning!`);
+    } else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageHotels();
+  });
+}
+
+async function pageAtm() {
+  const { code, j } = await api("/api/atm");
+  if (code !== 200) return;
+  if (j.executed) {
+    log("💀 DU BETALADE INTE DITT LÅN I TID! Personlig konkurs & avrättning – alla pengar borta och du hamnade på sjukhus!", false);
+    await refreshMe();
+  }
+  const dueMin = j.loan_due > Date.now() ? Math.ceil((j.loan_due - Date.now()) / 60000) : 0;
+  content.innerHTML = `<div class="panel"><h2>🏧 Bankomat</h2>
+    <p class="muted">Kontanter: <b>${fmt(j.cash)} 💵</b> · Bankkonto: <b>${fmt(j.bank)} 🏦</b> · Skuld: <b>${fmt(j.loan)} 💵</b>${dueMin ? ` (förfaller om ${dueMin} min)` : ""}</p>
+    <h3>Ta ut från bankkonto</h3>
+    <div class="row-actions">
+      <button class="btn btn-sm" data-atm-w="5000">Ta ut 5 000 💵</button>
+      <button class="btn btn-sm" data-atm-w="25000">Ta ut 25 000 💵</button>
+      <button class="btn btn-sm" data-atm-w="${j.bank}">Ta ut allt</button>
+    </div>
+    <h3>Snabblån (${Math.round((j.loanRate || 0.35) * 100)} % ränta · max 100 000 💵 · 10 min)</h3>
+    <p class="muted">Bankägare: <b>${j.bankOwner ? j.bankOwner.alias : "Staden"}</b></p>
+    <p class="muted">Betalar du inte i tid väntar <b>personlig konkurs och avrättning</b>!</p>
+    <div class="row-actions">
+      <button class="btn btn-danger btn-sm" data-atm-b="10000">Låna 10 000 💵</button>
+      <button class="btn btn-danger btn-sm" data-atm-b="50000">Låna 50 000 💵</button>
+      <button class="btn btn-danger btn-sm" data-atm-b="100000">Låna 100 000 💵</button>
+      ${j.loan > 0 ? `<button class="btn btn-sm" id="btn-atm-repay">Betala tillbaka (${fmt(j.loan)} 💵)</button>` : ""}
+    </div>
+    <h3>🔫 Råna eller 💣 Spränga Bankomat & Bank</h3>
+    <div class="row-actions">
+      <button class="btn btn-danger btn-sm" data-atm-rob="atm:rob">🔫 Råna bankomat (20⚡)</button>
+      <button class="btn btn-danger btn-sm" data-atm-rob="atm:bomb">💣 Spräng bankomat (20⚡)</button>
+      <button class="btn btn-danger btn-sm" data-atm-rob="bank:rob">🔫 Råna bank (35⚡)</button>
+      <button class="btn btn-danger btn-sm" data-atm-rob="bank:bomb">💣 Spräng bank (35⚡)</button>
+    </div>
+    <h3>🏦 Bankägande & Räntor</h3>
+    <div class="row-actions">
+      ${(!j.bankOwner || j.bankOwner.id !== ME.id) ? `<button class="btn btn-danger btn-sm" id="btn-bank-takeover">🏴‍☠️ Ta över banken (50⚡, 150 000 💵)</button>` : `
+        <button class="btn btn-sm" data-bank-rate="0.75">📈 Höj ränta till 75%</button>
+        <button class="btn btn-sm" data-bank-rate="1.00">📈 Höj ränta till 100%</button>
+        <button class="btn btn-danger btn-sm" data-bank-rate="1.50">📈 Höj ränta till 150%</button>
+      `}
+    </div>
+  </div>`;
+  content.querySelectorAll("[data-atm-w]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/atm/withdraw", { amount: Number(b.dataset.atmW) });
+    if (r.code === 200) log(`🏧 Tog ut ${fmt(r.j.amount)} 💵 från banken.`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm();
+  });
+  content.querySelectorAll("[data-atm-b]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/atm/borrow", { amount: Number(b.dataset.atmB) });
+    if (r.code === 200) log(`💸 Lånade ${fmt(r.j.amount)} 💵 (total skuld inkl. 35 % ränta: ${fmt(r.j.totalDebt)} 💵).`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm();
+  });
+  const btnRepay = content.querySelector("#btn-atm-repay");
+  if (btnRepay) btnRepay.onclick = async () => {
+    const r = await api("/api/atm/repay", {});
+    if (r.code === 200) log(`✅ Betalade tillbaka ${fmt(r.j.paid)} 💵 av lånet!`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm();
+  };
+  content.querySelectorAll("[data-atm-rob]").forEach((b) => b.onclick = async () => {
+    const [target, method] = b.dataset.atmRob.split(":");
+    const r = await api("/api/atm/rob", { target, method });
+    if (r.code === 200) {
+      const what = `${r.j.method === "bomb" ? "💣 Sprängde" : "🔫 Rånade"} ${r.j.target === "bank" ? "banken" : "bankomaten"}`;
+      if (r.j.win) log(`${what} och fick ${fmt(r.j.cash)} 💵 (+${r.j.xp} XP, +${r.j.rep} ⭐)!${r.j.leveled ? " – NIVÅUPP! 🎉" : ""}`);
+      else log(`🚨 ${what} misslyckades (-${r.j.dmg}❤️, 🚨+4)!`, false);
+    } else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm();
+  });
+  const btnBankTake = content.querySelector("#btn-bank-takeover");
+  if (btnBankTake) btnBankTake.onclick = async () => {
+    const r = await api("/api/atm/takeover", {});
+    if (r.code === 200) log("🏴‍☠️ Du tog över stadens bank! Nu bestämmer du låneräntan.");
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm();
+  };
+  content.querySelectorAll("[data-bank-rate]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/atm/rate", { rate: Number(b.dataset.bankRate) });
+    if (r.code === 200) log(`📈 Låneräntan i staden höjdes till ${Math.round(r.j.rate * 100)} %!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageAtm();
   });
 }
 
@@ -1407,6 +1537,7 @@ async function go(page) {
     else if (page === "territories") await pageTerritories();
     else if (page === "restaurants") await pageRestaurants();
     else if (page === "hotels") await pageHotels();
+    else if (page === "atm") await pageAtm();
     else if (page === "dictator") await pageDictator();
     else if (page === "wanted") await pageWanted();
     else if (page === "pm") await pagePm();
