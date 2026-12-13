@@ -8,9 +8,15 @@
 </head>
 <body class="login-body">
   <div class="login-wrap">
+    <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+      <select id="lang-select" class="lang-select" aria-label="Language">
+        <option value="sv">🇸🇪 Svenska</option>
+        <option value="en">🇬🇧 English</option>
+      </select>
+    </div>
     <div class="brand">
       <h1>MAF<span class="red">F</span>IA</h1>
-      <p class="tagline">De underjordiska gatorna väntar. Råna banker, slå ner rivaler och bygg ett imperium.</p>
+      <p id="loginTagline" class="tagline">De underjordiska gatorna väntar. Råna banker, slå ner rivaler och bygg ett imperium.</p>
     </div>
 
     <div class="login-card">
@@ -20,35 +26,63 @@
       </div>
 
       <form id="loginForm" class="auth-form">
-        <label>Användarnamn</label>
+        <label id="lblLoginUser">Användarnamn</label>
         <input id="loginUsername" type="text" autocomplete="username" required />
-        <label>Lösenord</label>
+        <label id="lblLoginPass">Lösenord</label>
         <input id="loginPassword" type="password" autocomplete="current-password" required />
-        <button type="submit" class="btn btn-primary">Logga in</button>
+        <button id="btnLoginSubmit" type="submit" class="btn btn-primary">Logga in</button>
       </form>
 
       <form id="registerForm" class="auth-form hidden">
-        <label>Användarnamn <small>(3–16 tecken, a-z/0-9/_)</small></label>
+        <label id="lblRegUser">Användarnamn <small>(3–16 tecken, a-z/0-9/_)</small></label>
         <input id="regUsername" type="text" required />
-        <label>Alias <small>(det smeknamn du visas med)</small></label>
+        <label id="lblRegAlias">Alias <small>(det smeknamn du visas med)</small></label>
         <input id="regAlias" type="text" required />
-        <label>Lösenord <small>(minst 6 tecken)</small></label>
+        <label id="lblRegPass">Lösenord <small>(minst 6 tecken)</small></label>
         <input id="regPassword" type="password" required />
-        <button type="submit" class="btn btn-primary">Gå in i underjorden</button>
+        <button id="btnRegSubmit" type="submit" class="btn btn-primary">Gå in i underjorden</button>
       </form>
 
       <p id="authMsg" class="auth-msg"></p>
-      <p class="muted">Starta en gammal klassiker inspirerad av DeKrim – helt i din webbläsare.</p>
+      <p id="loginFooter" class="muted">Starta en gammal klassiker inspirerad av DeKrim – helt i din webbläsare.</p>
     </div>
   </div>
 
+  <script src="i18n.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
+    const { t, trServerMsg, getLang, setLang } = window.I18N;
+
+    function applyLoginLang() {
+      document.documentElement.lang = getLang();
+      document.title = t("login_title");
+      $("loginTagline").textContent = t("login_tagline");
+      $("tab-login").textContent = t("login_tab_login");
+      $("tab-register").textContent = t("login_tab_register");
+      $("lblLoginUser").textContent = t("login_username");
+      $("lblLoginPass").textContent = t("login_password");
+      $("btnLoginSubmit").textContent = t("login_submit");
+      $("lblRegUser").innerHTML = `${t("reg_username")} <small>${t("reg_username_hint")}</small>`;
+      $("lblRegAlias").innerHTML = `${t("reg_alias")} <small>${t("reg_alias_hint")}</small>`;
+      $("lblRegPass").innerHTML = `${t("reg_password")} <small>${t("reg_password_hint")}</small>`;
+      $("btnRegSubmit").textContent = t("reg_submit");
+      $("loginFooter").textContent = t("login_footer");
+    }
+
+    const langSel = $("lang-select");
+    langSel.value = getLang();
+    langSel.onchange = () => {
+      setLang(langSel.value);
+      applyLoginLang();
+      $("authMsg").textContent = "";
+    };
+    applyLoginLang();
+
     const tabs = ["login", "register"];
-    function showTab(t) {
-      tabs.forEach((x) => $("tab-" + x).classList.toggle("active", x === t));
-      $("loginForm").classList.toggle("hidden", t !== "login");
-      $("registerForm").classList.toggle("hidden", t !== "register");
+    function showTab(tName) {
+      tabs.forEach((x) => $("tab-" + x).classList.toggle("active", x === tName));
+      $("loginForm").classList.toggle("hidden", tName !== "login");
+      $("registerForm").classList.toggle("hidden", tName !== "register");
       $("authMsg").textContent = "";
     }
     $("tab-login").onclick = () => showTab("login");
@@ -64,7 +98,7 @@
       return { code: r.status, j };
     }
 
-    function showMsg(t) { $("authMsg").textContent = t; }
+    function showMsg(txt) { $("authMsg").textContent = txt; }
 
     $("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -73,7 +107,7 @@
         password: $("loginPassword").value,
       });
       if (code === 200) { location.href = "/spel"; }
-      else showMsg(j.error || "Kunde inte logga in.");
+      else showMsg(j.error ? trServerMsg(j.error) : t("login_err_login"));
     });
 
     $("registerForm").addEventListener("submit", async (e) => {
@@ -84,7 +118,7 @@
         password: $("regPassword").value,
       });
       if (code === 200) { location.href = "/spel"; }
-      else showMsg(j.error || "Kunde inte registrera.");
+      else showMsg(j.error ? trServerMsg(j.error) : t("login_err_reg"));
     });
 
     // Redan inloggad?

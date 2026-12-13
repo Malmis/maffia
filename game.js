@@ -125,6 +125,7 @@ const VICES = [
   { id: "tat_rumpa",      category: "tat",     name: "Tatuera gängnamn på rumpan",  cost: 5_000,  energy: 0, health: 0, rep: 5,  wanted: 0 },
   { id: "pierce_nasa",    category: "tat",     name: "Näspiercing",                 cost: 2_500,  energy: 0, health: 0, rep: 3,  wanted: 0 },
   { id: "pierce_brost",   category: "tat",     name: "Bröstvårtspiercing",          cost: 4_000,  energy: 0, health: 0, rep: 5,  wanted: 0 },
+  { id: "konsbyte",       category: "tat",     name: "Könsbyte",                    cost: 35_000, energy: 0, health: 0, rep: 10, wanted: -5 },
   // Polisjakt-utrustning
   { id: "rokbomb",        category: "chase",   name: "Rökbomb (polisjakt)",         cost: 8_000,  energy: 0, health: 0, rep: 1,  wanted: -3 },
   { id: "fotanglar",      category: "chase",   name: "Fotanglar (polisjakt)",       cost: 10_000, energy: 0, health: 0, rep: 1,  wanted: -4 },
@@ -382,6 +383,10 @@ CREATE INDEX IF NOT EXISTS idx_bombs_active ON bombs(detonated, defused, detonat
 for (const col of ["stat_crimes", "stat_attacks", "stat_extorts", "stat_ambushes", "stat_heists", "loan", "loan_due"]) {
   const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER DEFAULT 0`);
+}
+for (const col of ["avatar", "cosmetics"]) {
+  const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
+  if (!cols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT DEFAULT ''`);
 }
 
 function ensureColumn(table, column, defSql) {
@@ -723,6 +728,8 @@ function publicState(u) {
     stat_extorts: u.stat_extorts || 0,
     stat_ambushes: u.stat_ambushes || 0,
     stat_heists: u.stat_heists || 0,
+    avatar: (() => { try { return u.avatar ? JSON.parse(u.avatar) : { hat: "fedora", glasses: "shades", skin: "#d8a47f", suit: "#14161f" }; } catch { return { hat: "fedora", glasses: "shades", skin: "#d8a47f", suit: "#14161f" }; } })(),
+    cosmetics: (() => { try { return u.cosmetics ? JSON.parse(u.cosmetics) : []; } catch { return []; } })(),
     stat_bombs: u.stat_bombs || 0,
     bomb_threats: bombThreatRows(u.id, u.gang_id || 0).length,
     gang_war: (() => {
@@ -981,6 +988,19 @@ function createRouter() {
     const u = db.prepare("SELECT * FROM users WHERE id=?").get(req.userId);
     return tickPlayer(u);
   };
+
+  r.post("/avatar", (req, res) => {
+    const u = loadPlayer(req);
+    const { hat, glasses, skin, suit } = req.body || {};
+    const av = {
+      hat: ["fedora", "beanie", "cap", "none"].includes(hat) ? hat : "fedora",
+      glasses: ["shades", "monocle", "none"].includes(glasses) ? glasses : "shades",
+      skin: ["#f2c9ac", "#d8a47f", "#8d5524", "#523218"].includes(skin) ? skin : "#d8a47f",
+      suit: ["#14161f", "#2c1a24", "#1a2b24", "#2b2416"].includes(suit) ? suit : "#14161f",
+    };
+    db.prepare("UPDATE users SET avatar=? WHERE id=?").run(JSON.stringify(av), u.id);
+    res.json({ ok: true, avatar: av });
+  });
 
   r.get("/me", (req, res) => {
     const u = loadPlayer(req);
@@ -1279,6 +1299,12 @@ function createRouter() {
       const newWanted = u.wanted + (it.wanted || 0);
       db.prepare("UPDATE users SET cash=cash-?, energy=?, health=?, reputation=?, wanted=? WHERE id=?")
         .run(it.cost, newEnergy, newHealth, newRep, newWanted, u.id);
+      if (it.category === "tat") {
+        let cos = [];
+        try { cos = u.cosmetics ? JSON.parse(u.cosmetics) : []; } catch {}
+        if (!cos.includes(it.id)) cos.push(it.id);
+        db.prepare("UPDATE users SET cosmetics=? WHERE id=?").run(JSON.stringify(cos), u.id);
+      }
       return res.json({ ok: true, item: it.name });
     }
     res.status(400).json({ error: "Ogiltig typ." });
