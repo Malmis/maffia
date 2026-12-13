@@ -81,7 +81,8 @@ function statusBanner(u) {
   if (u.jail_until > Date.now()) {
     out += `<div class="banner jail-banner">🔒 Du sitter i FÄNGELSE. Släpps om ${Math.ceil((u.jail_until - Date.now()) / 60000)} min. <button class="btn btn-sm" data-go="jail">Öppna fängelse</button></div>`;
   } else if (u.injured_until > Date.now()) {
-    out += `<div class="banner inj-banner">🚑 Du är SKADAD. Återhämtar om ${Math.ceil((u.injured_until - Date.now()) / 1000)} sek.</div>`;
+    const healCost = 2500 + (u.level || 1) * 500;
+    out += `<div class="banner inj-banner">🏥 Du ligger på SJUKHUS! Utskrivning om ${Math.ceil((u.injured_until - Date.now()) / 1000)} sek. <button class="btn btn-sm" onclick="healAtHospital()">💊 Betala vård (${fmt(healCost)} 💵)</button></div>`;
   }
   if (u.police_hunting) {
     out += `<div class="banner wanted-banner">🚨 Polisen är efter dig (${u.wanted_label}, ${u.wanted})!
@@ -119,6 +120,17 @@ content.addEventListener("click", (e) => {
   const b = e.target.closest("[data-go]");
   if (b) go(b.dataset.go);
 });
+
+window.healAtHospital = async () => {
+  const r = await api("/api/hospital/heal");
+  if (r.code === 200) {
+    log(`🏥 Du betalade ${fmt(r.j.cost)} 💵 och skrevs ut från sjukhuset med full hälsa!`);
+    await refreshMe();
+    renderPage();
+  } else {
+    log(`⚠️ ${r.j.error}`, false);
+  }
+};
 
 // ---------- Översikt ----------
 async function pageOverview() {
@@ -200,6 +212,8 @@ async function pageCrimes() {
     <div class="row-actions">
       <button class="btn btn-sm" data-vicework="escort">💋 Jobba som eskort (15⚡)</button>
       <button class="btn btn-danger btn-sm" data-vicework="pimp">🎩 Agera hallick (25⚡)</button>
+      <button class="btn btn-sm" data-underworld="kiosk">☎️ Öppna telefonkiosk på stan (15 000 💵, 15⚡)</button>
+      <button class="btn btn-danger btn-sm" data-underworld="drugs">💊 Sprid ut mer droger (20⚡)</button>
     </div>
   </div>`;
   content.querySelectorAll("[data-crime]").forEach((b) => b.onclick = async () => {
@@ -236,6 +250,15 @@ async function pageCrimes() {
       const label = d.mode === "pimp" ? "🎩 Hallick" : "💋 Eskort";
       if (d.win) log(`${label}: +${fmt(d.cash)} 💵, +${d.xp} XP, +${d.rep} ⭐, 🚨+${d.wanted}${d.leveled ? " – NIVÅUPP! 🎉" : ""}`);
       else log(`🚨 ${label}: Polisrazzia! Du skadades (-${d.dmg}❤️, 🚨+2).`, false);
+    } else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageCrimes();
+  });
+  content.querySelectorAll("[data-underworld]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/underworld", { action: b.dataset.underworld });
+    if (r.code === 200) {
+      if (r.j.action === "kiosk") log(`☎️ Telefonkiosk på stan gav +${fmt(r.j.profit)} 💵 i nettovinst!`);
+      else if (r.j.win) log(`💊 Du spred ut droger på stan och tjänade ${fmt(r.j.cash)} 💵!`);
+      else log(`🚨 Polisrazzia under drogutdelningen (-${r.j.dmg}❤️)!`, false);
     } else log(`⚠️ ${r.j.error}`, false);
     await refreshMe(); pageCrimes();
   });
@@ -906,6 +929,132 @@ async function pageBombs() {
   });
 }
 
+async function pageRestaurants() {
+  const { code, j } = await api("/api/restaurants");
+  if (code !== 200) return;
+  const rows = j.restaurants.map((r) => {
+    const ownerTxt = r.owner ? `Ägare: <b>${r.owner.alias}</b>` : "Ägare: <span class='muted'>Staden (ledig)</span>";
+    const secTxt = r.securityGang ? `Dörren/Säkerhet: <b>[${r.securityGang.tag}] ${r.securityGang.name}</b>` : "Dörren: <span class='muted'>Obevakad</span>";
+    const isMine = r.owner && r.owner.id === ME.id;
+    return `<div class="shop-row">
+      <div>
+        <div><b>🍽️ ${r.name}</b> <span class="muted">(${fmt(r.income)} 💵/h · ${r.rep}⭐)</span></div>
+        <div class="muted">${ownerTxt} · ${secTxt}</div>
+      </div>
+      <div class="row-actions">
+        ${!r.owner ? `<button class="btn btn-sm" data-rbuy="${r.id}">Köp (${fmt(r.cost)} 💵)</button>` : ""}
+        ${isMine ? `<button class="btn btn-sm" data-rcollect="${r.id}">Hämta intäkt</button>` : ""}
+        ${isMine ? `<button class="btn btn-sm" data-rbooth="${r.id}">🚪 Öppna bås (20 000 💵)</button>` : ""}
+        <button class="btn btn-danger btn-sm" data-rrob="${r.id}">Råna (20⚡)</button>
+        <button class="btn btn-sm" data-rextort="${r.id}" ${!j.myGang ? "disabled" : ""}>💣 Hota & Ta dörren (25⚡)</button>
+        ${!isMine ? `<button class="btn btn-danger btn-sm" data-rtake="${r.id}" ${!j.myGang ? "disabled" : ""}>Ta över (35⚡)</button>` : ""}
+        ${!isMine ? `<button class="btn btn-sm" data-rbankrupt="${r.id}">📉 Hota med konkurs (20⚡)</button>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+  content.innerHTML = `<div class="panel"><h2>🍽️ Restauranger</h2>
+    <p class="muted">Köp restauranger för timintäkt, råna dem på kontanter, eller låt ditt gäng hota att bomba stället för att ta över dörren (20 % beskyddarpengar till gängkassan).</p>
+    <p><button class="btn btn-sm" id="btn-open-rest">🏗️ Öppna ny restaurang (45 000 💵)</button></p>
+    <div class="list">${rows}</div></div>`;
+  content.querySelectorAll("[data-rbuy]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/buy", { id: b.dataset.rbuy });
+    if (r.code === 200) log(`🍽️ Du köpte ${r.j.name}!`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  content.querySelectorAll("[data-rcollect]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/collect", { id: b.dataset.rcollect });
+    if (r.code === 200) log(`💵 Hämtade ${fmt(r.j.net)} 💵 från restaurangen${r.j.cut ? ` (${fmt(r.j.cut)} 💵 gick till säkerhetsgänget)` : ""}!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  content.querySelectorAll("[data-rrob]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/rob", { id: b.dataset.rrob });
+    if (r.code === 200) {
+      if (r.j.win) log(`🔫 Du rånade ${r.j.name} på ${fmt(r.j.steal)} 💵!${r.j.leveled ? " – NIVÅUPP! 🎉" : ""}`);
+      else log(`❌ Rånet mot ${r.j.name} misslyckades (-${r.j.dmg}❤️)!`, false);
+    } else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  content.querySelectorAll("[data-rextort]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/extort", { id: b.dataset.rextort });
+    if (r.code === 200) log(`💣 Du hotade att bomba ${r.j.name} – gänget ${r.j.gang} sköter nu dörren (+5 000 💵 till gängkassan)!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  content.querySelectorAll("[data-rtake]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/takeover", { id: b.dataset.rtake });
+    if (r.code === 200) log(`🏴‍☠️ Ditt gäng tog över ${r.j.name}!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  content.querySelectorAll("[data-rbankrupt]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/bankrupt", { id: b.dataset.rbankrupt });
+    if (r.code === 200) {
+      if (r.j.bankrupted) log(`📉 Ägaren hade för lite pengar – ${r.j.name} försattes i konkurs och blev ledig!`);
+      else log(`📉 Du hotade ${r.j.name} med konkurs och fick ${fmt(r.j.settlement)} 💵 i förlikning!`);
+    } else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+  const btnOpen = content.querySelector("#btn-open-rest");
+  if (btnOpen) btnOpen.onclick = async () => {
+    const r = await api("/api/restaurants/open");
+    if (r.code === 200) log(`🏗️ Du öppnade den nya restaurangen ${r.j.name}!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  };
+  content.querySelectorAll("[data-rbooth]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/restaurants/booth", { id: b.dataset.rbooth });
+    if (r.code === 200) log(`🚪 Du öppnade bås på restaurangen och gick +${fmt(r.j.profit)} 💵 i vinst!`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageRestaurants();
+  });
+}
+
+async function pageHotels() {
+  const { code, j } = await api("/api/hotels");
+  if (code !== 200) return;
+  const rows = j.hotels.map((h) => {
+    const ownerTxt = h.owner ? `Ägare: <b>${h.owner.alias}</b>` : "Ägare: <span class='muted'>Staden (ledig)</span>";
+    const isMine = h.owner && h.owner.id === ME.id;
+    return `<div class="shop-row">
+      <div>
+        <div><b>🏨 ${h.name}</b> <span class="muted">(${fmt(h.income)} 💵/h · ${h.rep}⭐)</span></div>
+        <div class="muted">${ownerTxt}</div>
+      </div>
+      <div class="row-actions">
+        ${!h.owner ? `<button class="btn btn-sm" data-hbuy="${h.id}">Köp (${fmt(h.cost)} 💵)</button>` : ""}
+        ${isMine ? `<button class="btn btn-sm" data-hcollect="${h.id}">Hämta intäkt</button>` : ""}
+        <button class="btn btn-sm" data-hrest="${h.id}">🛏️ Hyr VIP-rum (3 000 💵)</button>
+        <button class="btn btn-danger btn-sm" data-hparty="${h.id}">🥂 VIP-fest (20⚡)</button>
+      </div>
+    </div>`;
+  }).join("");
+  content.innerHTML = `<div class="panel"><h2>🏨 Hotell</h2>
+    <p class="muted">Köp hotell för timintäkt, hyr VIP-rum för att återhämta +60⚡ och +40❤️, eller anordna VIP-fester.</p>
+    <div class="list">${rows}</div></div>`;
+  content.querySelectorAll("[data-hbuy]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hotels/buy", { id: b.dataset.hbuy });
+    if (r.code === 200) log(`🏨 Du köpte ${r.j.name}!`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageHotels();
+  });
+  content.querySelectorAll("[data-hcollect]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hotels/collect", { id: b.dataset.hcollect });
+    if (r.code === 200) log(`💵 Hämtade ${fmt(r.j.net)} 💵 från hotellet!`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageHotels();
+  });
+  content.querySelectorAll("[data-hrest]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hotels/rest", { id: b.dataset.hrest });
+    if (r.code === 200) log(`🛏️ Du vilade i ett VIP-rum (+60⚡, +40❤️)!`); else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageHotels();
+  });
+  content.querySelectorAll("[data-hparty]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hotels/party", { id: b.dataset.hparty });
+    if (r.code === 200) log(`🥂 VIP-festen gav ${fmt(r.j.cash)} 💵 (+30 XP, +5⭐)!${r.j.leveled ? " – NIVÅUPP! 🎉" : ""}`);
+    else log(`⚠️ ${r.j.error}`, false);
+    await refreshMe(); pageHotels();
+  });
+}
+
 // ---------- Territorier ----------
 async function pageTerritories() {
   const { code, j } = await api("/api/territories");
@@ -1226,6 +1375,8 @@ async function go(page) {
     else if (page === "cars") await pageCars();
     else if (page === "gang") await pageGang();
     else if (page === "territories") await pageTerritories();
+    else if (page === "restaurants") await pageRestaurants();
+    else if (page === "hotels") await pageHotels();
     else if (page === "dictator") await pageDictator();
     else if (page === "wanted") await pageWanted();
     else if (page === "pm") await pagePm();

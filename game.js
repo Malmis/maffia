@@ -141,6 +141,20 @@ const CHASE_ACTIONS = {
   ram:  { name: "Ramning",        dist: [15, 28], heat: [10, 20], crash: 0.18 },
 };
 
+const HOTELS = [
+  { id: "motell_skuggan", name: "Motell Skuggan",   cost: 40_000,  income: 7_000,  rep: 0  },
+  { id: "grand_noir",     name: "Grand Hotel Noir", cost: 160_000, income: 26_000, rep: 25 },
+  { id: "palace_suite",   name: "Palace Suite",     cost: 480_000, income: 75_000, rep: 70 },
+];
+
+const RESTAURANTS = [
+  { id: "pizzeria_bella", name: "Pizzeria Bella",    cost: 30_000,    income: 5_000,   rep: 0   },
+  { id: "trattoria",      name: "Trattoria Don",     cost: 85_000,    income: 14_000,  rep: 15  },
+  { id: "steakhouse",     name: "Steakhouse Noir",   cost: 220_000,   income: 35_000,  rep: 40  },
+  { id: "fine_dining",    name: "Le Grand Bistro",   cost: 550_000,   income: 85_000,  rep: 85  },
+  { id: "skybar",         name: "Skybar & Lounge",   cost: 1_200_000, income: 180_000, rep: 140 },
+];
+
 const TERRITORIES = [
   { id: "sodermalm",  name: "Södermalm",     income: 8_000,  claimCost: 40_000,  minRep: 20  },
   { id: "norrmalm",   name: "Norrmalm",      income: 12_000, claimCost: 70_000,  minRep: 50  },
@@ -161,7 +175,10 @@ const QUEST_DEFS = [
   { id: "earn50k",   name: "Tjäna 50 000 på brott",  type: "crime_cash", target: 50_000, rewardCash: 15_000, rewardXp: 80, rewardRep: 10 },
   { id: "bankdep",   name: "Sätt in 20 000 på banken", type: "bank",  target: 20_000, rewardCash: 5_000, rewardXp: 25, rewardRep: 3 },
   { id: "bomb1",     name: "Placera 1 bomb",           type: "bombs", target: 1,  rewardCash: 12_000, rewardXp: 60,  rewardRep: 8 },
-  { id: "bomb3",     name: "Låt 3 bomber detonera",    type: "bomb_boom", target: 3, rewardCash: 40_000, rewardXp: 180, rewardRep: 20 },
+  { id: "bomb3",     name: "[Svår] Låt 3 bomber detonera",    type: "bomb_boom", target: 3, rewardCash: 40_000, rewardXp: 180, rewardRep: 20 },
+  { id: "crimes15",  name: "[Svår] Begå 15 brott",             type: "crimes",    target: 15, rewardCash: 55_000, rewardXp: 240, rewardRep: 30 },
+  { id: "attack10",  name: "[Svår] Attackera 10 mål",          type: "attacks",   target: 10, rewardCash: 70_000, rewardXp: 300, rewardRep: 35 },
+  { id: "earn200k",  name: "[Extrem] Tjäna 200 000 på brott",  type: "crime_cash",target: 200_000, rewardCash: 120_000, rewardXp: 500, rewardRep: 60 },
 ];
 
 const RANKS = [
@@ -512,13 +529,14 @@ function bumpQuest(userId, type, amount = 1) {
 
 function ensureQuests(userId) {
   const key = dayKey();
-  const existing = db.prepare("SELECT COUNT(*) AS c FROM quests WHERE user_id=? AND day_key=?").get(userId, key).c;
-  if (existing > 0) return;
   db.prepare("DELETE FROM quests WHERE user_id=? AND day_key<>?").run(userId, key);
-  // välj 3 slumpade dagliga uppdrag
-  const shuffled = [...QUEST_DEFS].sort(() => Math.random() - 0.5).slice(0, 3);
+  const active = db.prepare("SELECT quest_id FROM quests WHERE user_id=? AND day_key=? AND claimed=0").all(userId, key);
+  const need = 3 - active.length;
+  if (need <= 0) return;
+  const activeIds = new Set(active.map((a) => a.quest_id));
+  const pool = QUEST_DEFS.filter((q) => !activeIds.has(q.id)).sort(() => Math.random() - 0.5).slice(0, need);
   const ins = db.prepare("INSERT INTO quests (user_id,quest_id,progress,target,completed,claimed,day_key) VALUES (?,?,0,?,0,0,?)");
-  for (const q of shuffled) ins.run(userId, q.id, q.target, key);
+  for (const q of pool) ins.run(userId, q.id, q.target, key);
 }
 
 function addWanted(userId, amount) {
@@ -1089,6 +1107,45 @@ function createRouter() {
       .run(cash, xp, rep, wantedGain, u.id);
     const leveled = addXp(loadPlayer(req), 0);
     return res.json({ ok: true, win: true, mode, cash, xp, rep, wanted: wantedGain, leveled });
+  });
+
+  r.post("/underworld", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    const action = req.body?.action;
+    if (action === "kiosk") {
+      if (u.energy < 15) return res.status(400).json({ error: "För lite energi (kräver 15⚡)." });
+      if (u.cash < 15_000) return res.status(400).json({ error: "För lite kontanter (kostar 15 000 kr)." });
+      const gross = Math.floor(22_000 + Math.random() * 16_000);
+      db.prepare("UPDATE users SET energy=energy-15, cash=cash-15000+?, xp=xp+25, reputation=reputation+4, wanted=MIN(100, wanted+2) WHERE id=?")
+        .run(gross, u.id);
+      const leveled = addXp(loadPlayer(req), 0);
+      return res.json({ ok: true, action, profit: gross - 15_000, leveled });
+    }
+    if (action === "drugs") {
+      if (u.energy < 20) return res.status(400).json({ error: "För lite energi (kräver 20⚡)." });
+      db.prepare("UPDATE users SET energy=energy-20 WHERE id=?").run(u.id);
+      if (Math.random() < 0.15) {
+        db.prepare("UPDATE users SET health=MAX(0, health-12), wanted=MIN(100, wanted+3) WHERE id=?").run(u.id);
+        return res.json({ ok: true, action, win: false, dmg: 12 });
+      }
+      const cash = Math.floor(12_000 + Math.random() * 20_000);
+      db.prepare("UPDATE users SET cash=cash+?, xp=xp+30, reputation=reputation+5, wanted=MIN(100, wanted+3) WHERE id=?")
+        .run(cash, u.id);
+      const leveled = addXp(loadPlayer(req), 0);
+      return res.json({ ok: true, action, win: true, cash, leveled });
+    }
+    res.status(400).json({ error: "Ogiltig aktion." });
+  });
+
+  r.post("/hospital/heal", (req, res) => {
+    const u = loadPlayer(req);
+    if (!isInjured(u)) return res.status(400).json({ error: "Du ligger inte på sjukhus." });
+    const cost = 2500 + u.level * 500;
+    if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+    db.prepare("UPDATE users SET cash=cash-?, injured_until=0, health=? WHERE id=?")
+      .run(cost, maxHealthFor(u.level), u.id);
+    return res.json({ ok: true, cost });
   });
 
   r.post("/jail", (req, res) => {
@@ -2260,6 +2317,241 @@ function createRouter() {
   });
 
   // ---------- Territorier ----------
+  db.exec(`CREATE TABLE IF NOT EXISTS restaurants (
+    id TEXT PRIMARY KEY,
+    owner_user_id INTEGER DEFAULT 0,
+    security_gang_id INTEGER DEFAULT 0,
+    last_collect INTEGER DEFAULT 0
+  )`);
+  for (const rst of RESTAURANTS) {
+    db.prepare("INSERT OR IGNORE INTO restaurants (id, owner_user_id, security_gang_id, last_collect) VALUES (?,0,0,?)")
+      .run(rst.id, Date.now());
+  }
+
+  r.get("/restaurants", (req, res) => {
+    const u = loadPlayer(req);
+    const myGang = getGang(u.id);
+    const rows = db.prepare("SELECT * FROM restaurants").all().map((row) => {
+      const def = RESTAURANTS.find((x) => x.id === row.id) || { name: row.id, cost: 50000, income: 5000, rep: 0 };
+      const owner = row.owner_user_id ? db.prepare("SELECT id, alias FROM users WHERE id=?").get(row.owner_user_id) : null;
+      const gang = row.security_gang_id ? db.prepare("SELECT id, name, tag FROM gangs WHERE id=?").get(row.security_gang_id) : null;
+      return { ...def, ...row, owner, securityGang: gang };
+    });
+    res.json({ restaurants: rows, myGang, cash: u.cash, reputation: u.reputation });
+  });
+
+  r.post("/restaurants/buy", (req, res) => {
+    const u = loadPlayer(req);
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id);
+    if (!def) return res.status(400).json({ error: "Restaurang finns inte." });
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (row.owner_user_id && row.owner_user_id !== 0) return res.status(400).json({ error: "Restaurangen ägs redan av någon." });
+    if (u.reputation < def.rep) return res.status(400).json({ error: `Kräver ${def.rep}⭐ rykte.` });
+    if (u.cash < def.cost) return res.status(400).json({ error: "För lite kontanter." });
+    db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(def.cost, u.id);
+    db.prepare("UPDATE restaurants SET owner_user_id=?, last_collect=? WHERE id=?").run(u.id, Date.now(), id);
+    res.json({ ok: true, name: def.name });
+  });
+
+  r.post("/restaurants/collect", (req, res) => {
+    const u = loadPlayer(req);
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id);
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!def || !row || row.owner_user_id !== u.id) return res.status(400).json({ error: "Du äger inte denna restaurang." });
+    const hours = Math.floor((Date.now() - (row.last_collect || Date.now())) / 3_600_000);
+    if (hours < 1) return res.status(400).json({ error: "Ingen intäkt att hämta ännu (vänta minst 1h)." });
+    const gross = def.income * Math.min(24, hours);
+    const cut = row.security_gang_id ? Math.floor(gross * 0.2) : 0;
+    const net = gross - cut;
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(net, u.id);
+    if (cut > 0) db.prepare("UPDATE gangs SET treasury=treasury+? WHERE id=?").run(cut, row.security_gang_id);
+    db.prepare("UPDATE restaurants SET last_collect=? WHERE id=?").run(Date.now(), id);
+    res.json({ ok: true, net, cut });
+  });
+
+  r.post("/restaurants/rob", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u)) return res.status(400).json({ error: "Du sitter i fängelse!" });
+    if (isInjured(u)) return res.status(400).json({ error: "Du är skadad." });
+    if (u.energy < 20) return res.status(400).json({ error: "För lite energi (kräver 20⚡)." });
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id);
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!def || !row) return res.status(400).json({ error: "Restaurang finns inte." });
+    const gU = getEquipped(u.id);
+    const secBonus = row.security_gang_id ? 1.35 : 1.0;
+    const win = attackPower(u, gU.wAtk) * (0.85 + Math.random() * 0.3) > (35 + def.rep * 0.8) * secBonus;
+    db.prepare("UPDATE users SET energy=energy-20 WHERE id=?").run(u.id);
+    if (win) {
+      const steal = Math.floor(5000 + Math.random() * 20000);
+      db.prepare("UPDATE users SET cash=cash+?, xp=xp+25, reputation=reputation+4, wanted=MIN(100, wanted+3) WHERE id=?").run(steal, u.id);
+      const leveled = addXp(loadPlayer(req), 0);
+      return res.json({ win: true, name: def.name, steal, leveled });
+    } else {
+      db.prepare("UPDATE users SET health=MAX(0, health-15), wanted=MIN(100, wanted+2) WHERE id=?").run(u.id);
+      return res.json({ win: false, name: def.name, dmg: 15 });
+    }
+  });
+
+  r.post("/restaurants/extort", (req, res) => {
+    const u = loadPlayer(req);
+    const myGang = getGang(u.id);
+    if (!myGang) return res.status(400).json({ error: "Du måste vara med i ett gäng för att ta över dörren." });
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    if (u.energy < 25) return res.status(400).json({ error: "För lite energi (kräver 25⚡)." });
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id);
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!def || !row) return res.status(400).json({ error: "Restaurang finns inte." });
+    if (row.security_gang_id === myGang.id) return res.status(400).json({ error: "Ditt gäng sköter redan dörren här." });
+    db.prepare("UPDATE users SET energy=energy-25, xp=xp+30, reputation=reputation+5, wanted=MIN(100, wanted+4) WHERE id=?").run(u.id);
+    db.prepare("UPDATE restaurants SET security_gang_id=? WHERE id=?").run(myGang.id, id);
+    db.prepare("UPDATE gangs SET treasury=treasury+5000 WHERE id=?").run(myGang.id);
+    const leveled = addXp(loadPlayer(req), 0);
+    res.json({ ok: true, name: def.name, gang: myGang.name, leveled });
+  });
+
+  r.post("/restaurants/takeover", (req, res) => {
+    const u = loadPlayer(req);
+    const myGang = getGang(u.id);
+    if (!myGang) return res.status(400).json({ error: "Du måste vara med i ett gäng." });
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    if (u.energy < 35) return res.status(400).json({ error: "För lite energi (kräver 35⚡)." });
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id);
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!def || !row) return res.status(400).json({ error: "Restaurang finns inte." });
+    if (row.owner_user_id === u.id) return res.status(400).json({ error: "Du äger redan denna restaurang." });
+    db.prepare("UPDATE users SET energy=energy-35, xp=xp+40, reputation=reputation+6, wanted=MIN(100, wanted+5) WHERE id=?").run(u.id);
+    db.prepare("UPDATE restaurants SET owner_user_id=?, security_gang_id=?, last_collect=? WHERE id=?").run(u.id, myGang.id, Date.now(), id);
+    const leveled = addXp(loadPlayer(req), 0);
+    res.json({ ok: true, name: def.name, leveled });
+  });
+
+  r.post("/restaurants/bankrupt", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    if (u.energy < 20) return res.status(400).json({ error: "För lite energi (kräver 20⚡)." });
+    const id = req.body?.id;
+    const def = RESTAURANTS.find((x) => x.id === id) || { name: id, cost: 50000, income: 5000, rep: 0 };
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!row) return res.status(400).json({ error: "Restaurang finns inte." });
+    if (row.owner_user_id === u.id) return res.status(400).json({ error: "Du kan inte försätta din egen restaurang i konkurs." });
+
+    db.prepare("UPDATE users SET energy=energy-20, xp=xp+25, reputation=reputation+4, wanted=MIN(100, wanted+3) WHERE id=?").run(u.id);
+    const owner = row.owner_user_id ? db.prepare("SELECT id, cash FROM users WHERE id=?").get(row.owner_user_id) : null;
+    if (owner && owner.cash < 20_000) {
+      db.prepare("UPDATE restaurants SET owner_user_id=0, security_gang_id=0 WHERE id=?").run(id);
+      const leveled = addXp(loadPlayer(req), 0);
+      return res.json({ ok: true, bankrupted: true, name: def.name, leveled });
+    }
+    const settlement = Math.floor(8000 + Math.random() * 12000);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(settlement, u.id);
+    if (owner) db.prepare("UPDATE users SET cash=MAX(0, cash-?) WHERE id=?").run(settlement, owner.id);
+    const leveled = addXp(loadPlayer(req), 0);
+    res.json({ ok: true, bankrupted: false, settlement, name: def.name, leveled });
+  });
+
+  r.post("/restaurants/open", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    const cost = 45_000;
+    if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+    const names = ["Kebabkungen", "Sushi Don", "Burger Mafia", "Nattklubb Velvet", "Osteria Nero", "Taco Cartel", "Café Cosa Nostra"];
+    const name = names[Math.floor(Math.random() * names.length)] + " #" + Math.floor(10 + Math.random() * 90);
+    const id = "rest_" + Date.now();
+    RESTAURANTS.push({ id, name, cost: 45_000, income: 8_500, rep: 5 });
+    db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(cost, u.id);
+    db.prepare("INSERT INTO restaurants (id, owner_user_id, security_gang_id, last_collect) VALUES (?,?,0,?)").run(id, u.id, Date.now());
+    res.json({ ok: true, name });
+  });
+
+  r.post("/restaurants/booth", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    const id = req.body?.id;
+    const row = db.prepare("SELECT * FROM restaurants WHERE id=?").get(id);
+    if (!row || row.owner_user_id !== u.id) return res.status(400).json({ error: "Du måste äga restaurangen." });
+    const cost = 20_000;
+    if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+    const profit = Math.floor(28_000 + Math.random() * 14_000);
+    db.prepare("UPDATE users SET cash=cash-?+?, xp=xp+30, reputation=reputation+4, wanted=MIN(100, wanted+2) WHERE id=?")
+      .run(cost, profit, u.id);
+    const leveled = addXp(loadPlayer(req), 0);
+    res.json({ ok: true, profit: profit - cost, leveled });
+  });
+
+  db.exec(`CREATE TABLE IF NOT EXISTS hotels (
+    id TEXT PRIMARY KEY,
+    owner_user_id INTEGER DEFAULT 0,
+    last_collect INTEGER DEFAULT 0
+  )`);
+  for (const h of HOTELS) {
+    db.prepare("INSERT OR IGNORE INTO hotels (id, owner_user_id, last_collect) VALUES (?,0,?)").run(h.id, Date.now());
+  }
+
+  r.get("/hotels", (req, res) => {
+    const u = loadPlayer(req);
+    const rows = db.prepare("SELECT * FROM hotels").all().map((row) => {
+      const def = HOTELS.find((x) => x.id === row.id) || { name: row.id, cost: 50000, income: 5000, rep: 0 };
+      const owner = row.owner_user_id ? db.prepare("SELECT id, alias FROM users WHERE id=?").get(row.owner_user_id) : null;
+      return { ...def, ...row, owner };
+    });
+    res.json({ hotels: rows, cash: u.cash, reputation: u.reputation });
+  });
+
+  r.post("/hotels/buy", (req, res) => {
+    const u = loadPlayer(req);
+    const id = req.body?.id;
+    const def = HOTELS.find((x) => x.id === id);
+    const row = db.prepare("SELECT * FROM hotels WHERE id=?").get(id);
+    if (!def || !row) return res.status(400).json({ error: "Hotell finns inte." });
+    if (row.owner_user_id && row.owner_user_id !== 0) return res.status(400).json({ error: "Hotellet ägs redan." });
+    if (u.reputation < def.rep) return res.status(400).json({ error: `Kräver ${def.rep}⭐ rykte.` });
+    if (u.cash < def.cost) return res.status(400).json({ error: "För lite kontanter." });
+    db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(def.cost, u.id);
+    db.prepare("UPDATE hotels SET owner_user_id=?, last_collect=? WHERE id=?").run(u.id, Date.now(), id);
+    res.json({ ok: true, name: def.name });
+  });
+
+  r.post("/hotels/collect", (req, res) => {
+    const u = loadPlayer(req);
+    const id = req.body?.id;
+    const def = HOTELS.find((x) => x.id === id);
+    const row = db.prepare("SELECT * FROM hotels WHERE id=?").get(id);
+    if (!def || !row || row.owner_user_id !== u.id) return res.status(400).json({ error: "Du äger inte detta hotell." });
+    const hours = Math.floor((Date.now() - (row.last_collect || Date.now())) / 3_600_000);
+    if (hours < 1) return res.status(400).json({ error: "Ingen intäkt att hämta ännu (vänta minst 1h)." });
+    const net = def.income * Math.min(24, hours);
+    db.prepare("UPDATE users SET cash=cash+? WHERE id=?").run(net, u.id);
+    db.prepare("UPDATE hotels SET last_collect=? WHERE id=?").run(Date.now(), id);
+    res.json({ ok: true, net });
+  });
+
+  r.post("/hotels/rest", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    const cost = 3_000;
+    if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+    const newE = Math.min(maxEnergyFor(u.level), u.energy + 60);
+    const newH = Math.min(maxHealthFor(u.level), u.health + 40);
+    db.prepare("UPDATE users SET cash=cash-?, energy=?, health=? WHERE id=?").run(cost, newE, newH, u.id);
+    res.json({ ok: true, cost });
+  });
+
+  r.post("/hotels/party", (req, res) => {
+    const u = loadPlayer(req);
+    if (isJailed(u) || isInjured(u)) return res.status(400).json({ error: "Du kan inte agera just nu." });
+    if (u.energy < 20) return res.status(400).json({ error: "För lite energi (kräver 20⚡)." });
+    const cash = Math.floor(10_000 + Math.random() * 18_000);
+    db.prepare("UPDATE users SET energy=energy-20, cash=cash+?, xp=xp+30, reputation=reputation+5, wanted=MIN(100, wanted+2) WHERE id=?")
+      .run(cash, u.id);
+    const leveled = addXp(loadPlayer(req), 0);
+    res.json({ ok: true, cash, leveled });
+  });
+
   r.get("/territories", (req, res) => {
     loadPlayer(req);
     const mine = getGang(req.userId);
