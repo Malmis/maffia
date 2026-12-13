@@ -20,13 +20,13 @@ Databasen sparas i `maffia.db` (skapas automatiskt vid första start tillsammans
 ## Spelsystem
 
 - **Översikt** – stats, nivå/XP, rank, wanted, aktivitetsstatistik (brott, attacker, utpressningar, bakhåll, rån) och status (fängelse/skada).
-- **Brott & Nattliv** – från fickstöld till imperiekapning, plus **Rysk Roulette**, **Lönnmordskontrakt**, **Eskort** och **Hallick**. Ger pengar, XP, rykte och wanted.
-- **Dagliga uppdrag** – tre slumpade mål varje dag med belöningar.
+- **Brott & Nattliv** – från fickstöld till imperiekapning, plus **Rysk Roulette**, **Lönnmordskontrakt**, **Eskort**, **Hallick**, **Telefonkiosk** och **Drogutdelning**. Ger pengar, XP, rykte och wanted.
+- **Dagliga uppdrag** – löpande uppdrag med olika svårighetsgrad (Lätt, Medel, Svår, Extrem) – nya uppdrag kommer in direkt när du hämtar en belöning.
 - **Träning** – bygg upp styrka och försvar.
 - **Attacker** – slå ner NPC:er och spelare, **Utpressa**, lägg **Bakhåll**, **Stjäl bil** eller **Kidnappa** för lösen (ger krigspoäng under gängkrig).
 - **Biljakt** – skaka av dig polisen i intensiva biljakter.
 - **Rån (Heist)** – råna andra spelares verksamheter och fastigheter.
-- **Fängelse** – muta vakten, försök rymma (bil hjälper) eller vänta. Se cellkamrater.
+- **Fängelse & Sjukhus** – muta vakten, försök rymma (bil hjälper) eller vänta i fängelset; betala vård på sjukhuset för att bli utskriven direkt när du är skadad.
 - **Butik & investeringar** – vapen, skydd, **Nattliv & Knark** (horor, strippor, droger inkl. magiska svampar) samt verksamheter med passiv inkomst.
 - **Fordon** – bilar ger bonus på brott, rymning och wanted-sänkning.
 - **Gäng** – skapa/gå med, gemensam kassa, starta **gängkrig** (24h) mot rivaler;
@@ -37,6 +37,8 @@ Databasen sparas i `maffia.db` (skapas automatiskt vid första start tillsammans
   automatiskt efter tändtiden (2–10 min), kan desarmeras av målet, och territorie-/H-bomber
   kräver aktivt gängkrig. Explosioner ger skada, förstörda kontanter/verksamheter och krigspoäng.
 - **Territorier** – erövra stadsdelar; inkomst går till gängkassan varje timme.
+- **Restauranger** – köp eller öppna nya restauranger för timintäkt, råna dem, hota med konkurs, eller låt ditt gäng ta över dörren (beskyddarpengar) eller hela stället.
+- **Hotell** – köp hotell för timintäkt, hyr VIP-rum för att återhämta energi och hälsa, eller anordna VIP-fester.
 - **Diktator** – genomför statskupp, ta makten över staden, sätt skattesats och hämta skatteintäkter.
 - **Polisjakt (wanted)** – högre nivå = högre fängelserisk; muta eller vänta.
 - **Privatmeddelanden** – chatta direkt med andra spelare.
