@@ -384,7 +384,7 @@ for (const col of ["stat_crimes", "stat_attacks", "stat_extorts", "stat_ambushes
   const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} INTEGER DEFAULT 0`);
 }
-for (const col of ["avatar", "cosmetics"]) {
+for (const col of ["avatar", "cosmetics", "hospital_reason"]) {
   const cols = db.prepare("PRAGMA table_info(users)").all().map((c) => c.name);
   if (!cols.includes(col)) db.exec(`ALTER TABLE users ADD COLUMN ${col} TEXT DEFAULT ''`);
 }
@@ -655,6 +655,17 @@ function tickPlayer(u) {
 function isJailed(u) { return u.jail_until > Date.now(); }
 function isInjured(u) { return u.injured_until > Date.now(); }
 
+function admitToHospital(userId, dmg, reason, minSec = 45, maxSec = 110) {
+  const row = db.prepare("SELECT health, level, injured_until FROM users WHERE id=?").get(userId);
+  if (!row) return null;
+  const nh = Math.max(1, (row.health || 1) - (dmg || 0));
+  const durMs = (minSec + Math.floor(Math.random() * Math.max(1, maxSec - minSec))) * 1000;
+  const until = Math.max(row.injured_until || 0, Date.now() + durMs);
+  db.prepare("UPDATE users SET health=?, injured_until=?, hospital_reason=? WHERE id=?")
+    .run(nh, until, reason || "Skadad i skottlossning", userId);
+  return { health: nh, injuredUntil: until, sec: Math.ceil((until - Date.now()) / 1000) };
+}
+
 function getDictator() {
   const d = db.prepare("SELECT * FROM dictator_state WHERE id=1").get();
   if (!d || !d.user_id) return null;
@@ -865,8 +876,8 @@ function detonateBomb(b) {
       victimGangId = t.gang_id || 0;
       const dmg = Math.floor(maxHealthFor(t.level) * def.damagePct);
       const cashLoss = Math.floor(t.cash * def.cashPct);
-      db.prepare("UPDATE users SET health=MAX(1, health-?), cash=cash-?, injured_until=? WHERE id=?")
-        .run(dmg, cashLoss, now + 90_000, t.id);
+      db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(cashLoss, t.id);
+      admitToHospital(t.id, dmg, "Skadad i bombexplosion", 75, 140);
       detail = `${t.alias} skadades (-${dmg}❤️, -${cashLoss} 💵)`;
     }
   } else if (b.target_type === "business") {
@@ -904,7 +915,7 @@ function detonateBomb(b) {
       if (loss > 0) db.prepare("UPDATE gangs SET treasury=treasury-? WHERE id=?").run(loss, g.id);
       const members = db.prepare("SELECT user_id FROM gang_members WHERE gang_id=?").all(g.id);
       const hurt = members.sort(() => Math.random() - 0.5).slice(0, 2);
-      for (const m of hurt) db.prepare("UPDATE users SET injured_until=? WHERE id=?").run(now + 60_000, m.user_id);
+      for (const m of hurt) admitToHospital(m.user_id, 0, "Skadad i bombexplosion", 75, 120);
       detail = `${victimName}s högkvarter sprängdes (-${loss} 💵 ur gängkassan${hurt.length ? ", medlemmar skadade" : ""})`;
     }
   }
@@ -1060,6 +1071,9 @@ function createRouter() {
         const hurt = Math.floor(maxHealthFor(u.level) * 0.18);
         const health = Math.max(10, u.health - hurt);
         db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+1) WHERE id=?").run(health, u.id);
+        if (health <= maxHealthFor(u.level) * 0.5 || Math.random() < 0.4) {
+          admitToHospital(u.id, 0, "Skadad under brott", 35, 75);
+        }
       }
       res.json({ ok: true, crime: c.name, success: false, jailed, jailInfo });
     }
@@ -1093,10 +1107,9 @@ function createRouter() {
 
     const bang = Math.floor(Math.random() * 6) === 0;
     if (bang) {
-      const nh = Math.max(0, u.health - 35);
-      db.prepare("UPDATE users SET cash=cash-?, health=?, injured_until=? WHERE id=?")
-        .run(bet, nh, nh === 0 ? Date.now() + 60_000 : u.injured_until, u.id);
-      return res.json({ ok: true, win: false, bet, health: nh });
+      db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(bet, u.id);
+      const adm = admitToHospital(u.id, 35, "Skjuten i Rysk Roulette", 60, 120);
+      return res.json({ ok: true, win: false, bet, health: adm ? adm.health : 1 });
     }
     const profit = Math.floor(bet * 0.5);
     db.prepare("UPDATE users SET cash=cash+?, reputation=reputation+2 WHERE id=?").run(profit, u.id);
@@ -1125,7 +1138,8 @@ function createRouter() {
       return res.json({ ok: true, win: true, reward, xp, rep, leveled });
     } else {
       const dmg = 20;
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+3) WHERE id=?").run(dmg, u.id);
+      db.prepare("UPDATE users SET wanted=MIN(100, wanted+3) WHERE id=?").run(u.id);
+      admitToHospital(u.id, dmg, "Skjuten under lönnmordskontrakt", 50, 100);
       return res.json({ ok: true, win: false, dmg });
     }
   });
@@ -1145,7 +1159,11 @@ function createRouter() {
 
     if (Math.random() < raidChance) {
       const dmg = mode === "pimp" ? 15 : 10;
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+2) WHERE id=?").run(dmg, u.id);
+      const nh = Math.max(1, u.health - dmg);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+2) WHERE id=?").run(nh, u.id);
+      if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.5) {
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 40, 85);
+      }
       return res.json({ ok: true, win: false, mode, dmg });
     }
 
@@ -1179,7 +1197,11 @@ function createRouter() {
       if (u.energy < 20) return res.status(400).json({ error: "För lite energi (kräver 20⚡)." });
       db.prepare("UPDATE users SET energy=energy-20 WHERE id=?").run(u.id);
       if (Math.random() < 0.15) {
-        db.prepare("UPDATE users SET health=MAX(0, health-12), wanted=MIN(100, wanted+3) WHERE id=?").run(u.id);
+        const nh = Math.max(1, u.health - 12);
+        db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+3) WHERE id=?").run(nh, u.id);
+        if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.5) {
+          admitToHospital(u.id, 0, "Skadad i skottlossning", 40, 85);
+        }
         return res.json({ ok: true, action, win: false, dmg: 12 });
       }
       const cash = Math.floor(12_000 + Math.random() * 20_000);
@@ -1191,12 +1213,108 @@ function createRouter() {
     res.status(400).json({ error: "Ogiltig aktion." });
   });
 
+  r.get("/hospital", (req, res) => {
+    const u = loadPlayer(req);
+    const now = Date.now();
+    const admitted = isInjured(u);
+    const secondsLeft = admitted ? Math.max(0, Math.ceil((u.injured_until - now) / 1000)) : 0;
+    const costs = {
+      extraCare: 1500 + u.level * 250,
+      vipDischarge: 2500 + u.level * 500,
+      nurseDrugs: 4500,
+      nurseCompany: 6500,
+    };
+    const patients = db.prepare("SELECT alias, level, is_bot, injured_until, hospital_reason FROM users WHERE injured_until>? AND id<>? ORDER BY injured_until DESC LIMIT 12")
+      .all(now, u.id);
+    res.json({
+      admitted,
+      secondsLeft,
+      reason: admitted ? (u.hospital_reason || "") : "",
+      health: u.health,
+      max_health: maxHealthFor(u.level),
+      energy: u.energy,
+      max_energy: maxEnergyFor(u.level),
+      cash: u.cash,
+      costs,
+      patients,
+    });
+  });
+
+  r.post("/hospital/action", (req, res) => {
+    const u = loadPlayer(req);
+    const now = Date.now();
+    const mH = maxHealthFor(u.level);
+    const mE = maxEnergyFor(u.level);
+    const action = req.body?.action;
+
+    if (action === "extra_care") {
+      if (!isInjured(u) && u.health >= mH) return res.status(400).json({ error: "Du är redan helt frisk." });
+      const cost = 1500 + u.level * 250;
+      if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+      const rem = Math.max(0, (u.injured_until || 0) - now);
+      const newUntil = rem <= 15_000 ? 0 : now + Math.floor(rem * 0.5);
+      const newH = Math.min(mH, u.health + 35);
+      db.prepare("UPDATE users SET cash=cash-?, injured_until=?, hospital_reason=?, health=? WHERE id=?")
+        .run(cost, newUntil, newUntil === 0 ? "" : (u.hospital_reason || ""), newH, u.id);
+      return res.json({
+        ok: true, action, cost,
+        discharged: newUntil === 0,
+        secondsLeft: newUntil ? Math.ceil((newUntil - now) / 1000) : 0,
+      });
+    }
+
+    if (action === "vip") {
+      if (!isInjured(u) && u.health >= mH) return res.status(400).json({ error: "Du är redan helt frisk." });
+      const cost = 2500 + u.level * 500;
+      if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+      db.prepare("UPDATE users SET cash=cash-?, injured_until=0, hospital_reason='', health=? WHERE id=?")
+        .run(cost, mH, u.id);
+      return res.json({ ok: true, action, cost, discharged: true });
+    }
+
+    if (action === "nurse_drugs") {
+      const cost = 4500;
+      if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+      db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(cost, u.id);
+      if (Math.random() < 0.18) {
+        db.prepare("UPDATE users SET wanted=MIN(100, wanted+2) WHERE id=?").run(u.id);
+        return res.json({ ok: true, action, success: false, cost });
+      }
+      const newE = Math.min(mE, u.energy + 50);
+      const newH = Math.min(mH, u.health + 30);
+      let newUntil = (u.injured_until || 0) > now ? u.injured_until - 35_000 : 0;
+      if (newUntil <= now) newUntil = 0;
+      db.prepare("UPDATE users SET energy=?, health=?, injured_until=?, hospital_reason=?, wanted=MIN(100, wanted+1) WHERE id=?")
+        .run(newE, newH, newUntil, newUntil === 0 ? "" : (u.hospital_reason || ""), u.id);
+      return res.json({ ok: true, action, success: true, cost, discharged: newUntil === 0 });
+    }
+
+    if (action === "nurse_company") {
+      const cost = 6500;
+      if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
+      db.prepare("UPDATE users SET cash=cash-? WHERE id=?").run(cost, u.id);
+      if (Math.random() < 0.15) {
+        db.prepare("UPDATE users SET wanted=MIN(100, wanted+1) WHERE id=?").run(u.id);
+        return res.json({ ok: true, action, success: false, cost });
+      }
+      const newE = Math.min(mE, u.energy + 45);
+      const newH = Math.min(mH, u.health + 35);
+      let newUntil = (u.injured_until || 0) > now ? u.injured_until - 40_000 : 0;
+      if (newUntil <= now) newUntil = 0;
+      db.prepare("UPDATE users SET energy=?, health=?, reputation=reputation+3, injured_until=?, hospital_reason=? WHERE id=?")
+        .run(newE, newH, newUntil, newUntil === 0 ? "" : (u.hospital_reason || ""), u.id);
+      return res.json({ ok: true, action, success: true, cost, discharged: newUntil === 0 });
+    }
+
+    return res.status(400).json({ error: "Ogiltig åtgärd." });
+  });
+
   r.post("/hospital/heal", (req, res) => {
     const u = loadPlayer(req);
     if (!isInjured(u)) return res.status(400).json({ error: "Du ligger inte på sjukhus." });
     const cost = 2500 + u.level * 500;
     if (u.cash < cost) return res.status(400).json({ error: `För lite kontanter (kostar ${cost} kr).` });
-    db.prepare("UPDATE users SET cash=cash-?, injured_until=0, health=? WHERE id=?")
+    db.prepare("UPDATE users SET cash=cash-?, injured_until=0, hospital_reason='', health=? WHERE id=?")
       .run(cost, maxHealthFor(u.level), u.id);
     return res.json({ ok: true, cost });
   });
@@ -1450,7 +1568,7 @@ function createRouter() {
       db.prepare("UPDATE users SET cash=cash+?, xp=xp+?, reputation=reputation+?, wanted=MIN(100, wanted+2) WHERE id=?")
         .run(steal, xp, rep, u.id);
       if (steal > 0) db.prepare("UPDATE users SET cash=cash-? WHERE id=? AND cash>=?").run(steal, t.id, steal);
-      db.prepare("UPDATE users SET injured_until=? WHERE id=?").run(now + (20 + Math.floor(Math.random() * 60)) * 1000, t.id);
+      admitToHospital(t.id, Math.floor(maxHealthFor(t.level) * 0.2), "Skadad i skottlossning", 35, 80);
       if (myGang && t.gang_id) recordWarScore(myGang.id, t.gang_id, 1);
       const n = { ...u, cash: u.cash + steal, xp: u.xp + xp, reputation: u.reputation + rep };
       const leveled = addXp(n, 0);
@@ -1465,8 +1583,8 @@ function createRouter() {
           .run(now + 15 * 60 * 1000, u.id);
         res.json({ ok: true, win: false, target: t.alias, jailed: true });
       } else {
-        db.prepare("UPDATE users SET injured_until=?, wanted=MIN(100, wanted+1) WHERE id=?")
-          .run(now + (10 + Math.floor(Math.random() * 40)) * 1000, u.id);
+        db.prepare("UPDATE users SET wanted=MIN(100, wanted+1) WHERE id=?").run(u.id);
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 35, 75);
         res.json({ ok: true, win: false, target: t.alias, jailed: false, health });
       }
     }
@@ -1506,7 +1624,11 @@ function createRouter() {
       return res.json({ win: true, target: t.alias, steal, xp, rep, leveled });
     } else {
       const dmg = Math.floor(5 + Math.random() * 10);
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+3) WHERE id=?").run(dmg, u.id);
+      const nh = Math.max(1, u.health - dmg);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+3) WHERE id=?").run(nh, u.id);
+      if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.45) {
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 45, 95);
+      }
       return res.json({ win: false, target: t.alias, dmg });
     }
   });
@@ -1545,7 +1667,11 @@ function createRouter() {
       return res.json({ win: true, target: t.alias, steal, xp, rep, leveled });
     } else {
       const dmg = Math.floor(15 + Math.random() * 15);
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+3) WHERE id=?").run(dmg, u.id);
+      const nh = Math.max(1, u.health - dmg);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+3) WHERE id=?").run(nh, u.id);
+      if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.45) {
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 45, 100);
+      }
       return res.json({ win: false, target: t.alias, dmg });
     }
   });
@@ -1591,7 +1717,11 @@ function createRouter() {
       return res.json({ win: true, target: t.alias, carName: carDef?.name || stolen.car_id, soldFor, xp, rep, leveled });
     } else {
       const dmg = 15;
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+2) WHERE id=?").run(dmg, u.id);
+      const nh = Math.max(1, u.health - dmg);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+2) WHERE id=?").run(nh, u.id);
+      if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.45) {
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 45, 90);
+      }
       return res.json({ win: false, target: t.alias, dmg });
     }
   });
@@ -1626,7 +1756,11 @@ function createRouter() {
       return res.json({ win: true, target: t.alias, ransom, xp, rep, leveled });
     } else {
       const dmg = 20;
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+4) WHERE id=?").run(dmg, u.id);
+      const nh = Math.max(1, u.health - dmg);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+4) WHERE id=?").run(nh, u.id);
+      if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.45) {
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 45, 100);
+      }
       return res.json({ win: false, target: t.alias, dmg });
     }
   });
@@ -1651,7 +1785,7 @@ function createRouter() {
     const bankOwner = bs.owner_user_id ? db.prepare("SELECT id, alias FROM users WHERE id=?").get(bs.owner_user_id) : null;
     const u = loadPlayer(req);
     if ((u.loan || 0) > 0 && (u.loan_due || 0) > 0 && Date.now() > u.loan_due) {
-      db.prepare("UPDATE users SET cash=0, bank=0, loan=0, loan_due=0, health=10, injured_until=? WHERE id=?")
+      db.prepare("UPDATE users SET cash=0, bank=0, loan=0, loan_due=0, health=10, injured_until=?, hospital_reason='Avrättningsförsök (obetalt lån)' WHERE id=?")
         .run(Date.now() + 180_000, u.id);
       return res.json({ cash: 0, bank: 0, loan: 0, loan_due: 0, executed: true, bankOwner, loanRate: bs.loan_rate });
     }
@@ -1686,6 +1820,8 @@ function createRouter() {
     if (u.cash < 150_000) return res.status(400).json({ error: "För lite kontanter (kräver 150 000 kr)." });
     db.prepare("UPDATE users SET energy=energy-50, cash=cash-150000, xp=xp+80, reputation=reputation+15, wanted=MIN(100, wanted+8) WHERE id=?").run(u.id);
     db.prepare("UPDATE bank_state SET owner_user_id=? WHERE id=1").run(u.id);
+    db.prepare("INSERT INTO chat (user_id,alias,msg,created_at) VALUES (?,?,?,?)")
+      .run(u.id, "STADEN", `🏦 BANKKUPP! ${u.alias} har tagit över stadens bank!`, Date.now());
     const leveled = addXp(loadPlayer(req), 0);
     res.json({ ok: true, leveled });
   });
@@ -1724,7 +1860,11 @@ function createRouter() {
     const failChance = (target === "bank" ? 0.30 : 0.20) + (method === "bomb" ? 0.10 : 0);
     if (Math.random() < failChance) {
       const dmg = target === "bank" ? 25 : 15;
-      db.prepare("UPDATE users SET health=MAX(0, health-?), wanted=MIN(100, wanted+4) WHERE id=?").run(dmg, u.id);
+      const nh = Math.max(1, u.health - dmg);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+4) WHERE id=?").run(nh, u.id);
+      if (method === "bomb" || nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.45) {
+        admitToHospital(u.id, 0, method === "bomb" ? "Skadad i bombexplosion" : "Skadad i skottlossning", 50, 105);
+      }
       return res.json({ ok: true, win: false, target, method, dmg });
     }
     const min = target === "bank" ? (method === "bomb" ? 55000 : 30000) : (method === "bomb" ? 18000 : 8000);
@@ -1954,8 +2094,8 @@ function createRouter() {
         result = { end: true, win: false, jailed: true, jailMin, msg: "Polisen kör ikapp dig – du grips!" };
       } else {
         const hurt = Math.floor(maxHealthFor(u.level) * 0.25);
-        db.prepare("UPDATE users SET health=MAX(1, health-?), injured_until=?, wanted=MIN(100, wanted+3) WHERE id=?")
-          .run(hurt, Date.now() + 40_000, u.id);
+        db.prepare("UPDATE users SET wanted=MIN(100, wanted+3) WHERE id=?").run(u.id);
+        admitToHospital(u.id, hurt, "Skadad i biljakt", 45, 90);
         result = { end: true, win: false, jailed: false, msg: "Jakten misslyckas – du skadas och backar undan." };
       }
     } else if (chase.distance >= chase.goal) {
@@ -2113,7 +2253,7 @@ function createRouter() {
       db.prepare("UPDATE users SET jail_until=? WHERE id=?").run(Date.now() + 12 * 60_000, u.id);
       jailed = true;
     } else {
-      db.prepare("UPDATE users SET injured_until=? WHERE id=?").run(Date.now() + 35_000, u.id);
+      admitToHospital(u.id, 0, "Skadad i skottlossning", 35, 75);
     }
     res.json({ ok: true, success: false, business: it.name, owner: owner.alias, jailed });
   });
@@ -2392,7 +2532,7 @@ function createRouter() {
         // Skada 1–2 fiender
         const shuffled = [...theirMembers].sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * 2));
         for (const vic of shuffled) {
-          db.prepare("UPDATE users SET injured_until=? WHERE id=?").run(Date.now() + 60_000, vic.id);
+          admitToHospital(vic.id, 0, "Skadad i gängraid", 50, 95);
         }
         const xp = 80 + Math.floor(u.level * 5);
         const rep = 12;
@@ -2407,8 +2547,7 @@ function createRouter() {
       }
 
       const hurt = Math.floor(maxHealthFor(u.level) * 0.3);
-      db.prepare("UPDATE users SET health=MAX(1, health-?), injured_until=? WHERE id=?")
-        .run(hurt, Date.now() + 45_000, u.id);
+      admitToHospital(u.id, hurt, "Skadad i gängraid", 45, 90);
       return res.json({ ok: true, win: false, target: target.name });
     }
 
@@ -2670,7 +2809,11 @@ function createRouter() {
       const leveled = addXp(loadPlayer(req), 0);
       return res.json({ win: true, name: def.name, steal, leveled });
     } else {
-      db.prepare("UPDATE users SET health=MAX(0, health-15), wanted=MIN(100, wanted+2) WHERE id=?").run(u.id);
+      const nh = Math.max(1, u.health - 15);
+      db.prepare("UPDATE users SET health=?, wanted=MIN(100, wanted+2) WHERE id=?").run(nh, u.id);
+      if (nh <= maxHealthFor(u.level) * 0.4 || Math.random() < 0.45) {
+        admitToHospital(u.id, 0, "Skadad i skottlossning", 40, 85);
+      }
       return res.json({ win: false, name: def.name, dmg: 15 });
     }
   });
@@ -2997,7 +3140,7 @@ function createRouter() {
 
   r.get("/chat", (req, res) => {
     loadPlayer(req);
-    const msgs = db.prepare("SELECT alias,msg,created_at FROM chat ORDER BY id DESC LIMIT 40").all().reverse();
+    const msgs = db.prepare("SELECT id,alias,msg,created_at FROM chat ORDER BY id DESC LIMIT 40").all().reverse();
     res.json({ msgs });
   });
 
@@ -3093,6 +3236,8 @@ function createRouter() {
     if (!d) {
       db.prepare("UPDATE dictator_state SET user_id=?, gang_id=?, tax_rate=10, treasury=0, coup_at=? WHERE id=1")
         .run(u.id, u.gang_id || 0, Date.now());
+      db.prepare("INSERT INTO chat (user_id,alias,msg,created_at) VALUES (?,?,?,?)")
+        .run(u.id, "STADEN", `👑 STATSKUPP! ${u.alias} har tagit makten som stadens nya diktator!`, Date.now());
       return res.json({ ok: true, success: true, message: "Statskuppen lyckades! Du är nu stadens diktator." });
     }
 
@@ -3108,6 +3253,8 @@ function createRouter() {
       const inherited = Math.floor(d.treasury * 0.5);
       db.prepare("UPDATE dictator_state SET user_id=?, gang_id=?, treasury=?, coup_at=? WHERE id=1")
         .run(u.id, u.gang_id || 0, inherited, Date.now());
+      db.prepare("INSERT INTO chat (user_id,alias,msg,created_at) VALUES (?,?,?,?)")
+        .run(u.id, "STADEN", `👑 STATSKUPP! ${u.alias} störtade ${d.alias} och är nu stadens nya diktator!`, Date.now());
       return res.json({
         ok: true,
         success: true,

@@ -15,6 +15,7 @@
       </select>
     </div>
     <div class="brand">
+      <div id="loginBanner"></div>
       <h1>MAF<span class="red">F</span>IA</h1>
       <p id="loginTagline" class="tagline">De underjordiska gatorna väntar. Råna banker, slå ner rivaler och bygg ett imperium.</p>
     </div>
@@ -49,9 +50,11 @@
   </div>
 
   <script src="i18n.js"></script>
+  <script src="graphics.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const { t, trServerMsg, getLang, setLang } = window.I18N;
+    if ($("loginBanner") && window.GFX) $("loginBanner").innerHTML = window.GFX.pageBanner("login");
 
     function applyLoginLang() {
       document.documentElement.lang = getLang();

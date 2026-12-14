@@ -6,12 +6,16 @@
 const $ = (id) => document.getElementById(id);
 const content = $("content");
 const { t, trName, trServerMsg, fmtNum: fmt, fmtAgo: ago, getLang, setLang } = window.I18N;
+const GFX = window.GFX;
 
 let ME = null;
 let currentPage = "overview";
 let chatTimer = null;
 let admPass = "";
 let bombPreselect = null;
+let latestNews = [];
+let lastSeenNewsId = 0;
+let newsInitialized = false;
 
 async function api(url, body) {
   const r = await fetch(url, {
@@ -25,8 +29,99 @@ async function api(url, body) {
   return { code: r.status, j };
 }
 
+function updateLogToolbar() {
+  const box = $("log");
+  if (!box) return;
+  const items = box.querySelectorAll(".log-msg, .log-card");
+  let bar = box.querySelector(".log-toolbar");
+  if (items.length < 2) {
+    if (bar) bar.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = "log-toolbar";
+    const btn = document.createElement("button");
+    btn.className = "btn btn-sm log-clear-btn";
+    btn.onclick = () => { box.innerHTML = ""; };
+    bar.appendChild(btn);
+    box.prepend(bar);
+  }
+  const btn = bar.querySelector(".log-clear-btn");
+  if (btn) btn.textContent = t("log_clear_all");
+}
+
+function pushLogEl(el, ttlMs = 8000) {
+  const box = $("log");
+  if (!box) return;
+  const closeBtn = document.createElement("button");
+  closeBtn.className = "log-close";
+  closeBtn.setAttribute("aria-label", t("close"));
+  closeBtn.textContent = "×";
+  let timer = null;
+  const removeEl = () => {
+    clearTimeout(timer);
+    if (el.parentNode) el.remove();
+    updateLogToolbar();
+  };
+  const startTimer = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      el.classList.add("log-fade");
+      setTimeout(removeEl, 360);
+    }, ttlMs);
+  };
+  closeBtn.onclick = removeEl;
+  el.addEventListener("mouseenter", () => clearTimeout(timer));
+  el.addEventListener("mouseleave", startTimer);
+  el.appendChild(closeBtn);
+
+  const bar = box.querySelector(".log-toolbar");
+  if (bar && bar.nextSibling) box.insertBefore(el, bar.nextSibling);
+  else if (bar) box.appendChild(el);
+  else box.prepend(el);
+
+  const all = box.querySelectorAll(".log-msg, .log-card");
+  for (let i = 5; i < all.length; i++) all[i].remove();
+  updateLogToolbar();
+  startTimer();
+}
+
 function log(msg, ok = true) {
-  $("log").innerHTML = `<div class="log-msg ${ok ? "ok" : "err"}">${msg}</div>` + $("log").innerHTML;
+  const el = document.createElement("div");
+  el.className = `log-msg ${ok ? "ok" : "err"}`;
+  el.innerHTML = `<span class="log-text">${msg}</span>`;
+  pushLogEl(el, 8000);
+}
+
+function logEvent(type, msg, ok = true) {
+  const isBoom = type === "bomb_boom" || type === "gang_war" || type === "dictator" || type === "bank_takeover";
+  const el = document.createElement("div");
+  el.className = `log-card ${ok ? "ok" : "err"}${isBoom ? " boom" : ""}`;
+  el.innerHTML = `${GFX.eventIcon(type)}<div class="log-text">${msg}</div>`;
+  pushLogEl(el, 10000);
+}
+
+function showNewsToast(item) {
+  const wrap = $("newsToastWrap");
+  if (!wrap) return;
+  const holder = document.createElement("div");
+  holder.innerHTML = GFX.newsCard(item, { toast: true });
+  const el = holder.firstElementChild;
+  if (!el) return;
+  const closeBtn = el.querySelector(".news-close");
+  if (closeBtn) closeBtn.onclick = () => el.remove();
+  wrap.prepend(el);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 10000);
+}
+
+function renderOverviewNews() {
+  const box = $("cityNewsFeed");
+  if (!box) return;
+  const items = latestNews.slice(-3).reverse();
+  box.innerHTML = items.length
+    ? `<div class="news-feed">${items.map((n) => GFX.newsCard(n)).join("")}</div>`
+    : `<p class="muted">${t("news_none")}</p>`;
 }
 
 function errLog(j, fallback = "") {
@@ -50,6 +145,7 @@ function applyStaticUi() {
     n.textContent = t(k);
   });
   updateNavBadges();
+  updateLogToolbar();
 }
 
 function updateNavBadges() {
@@ -61,6 +157,9 @@ function updateNavBadges() {
       n.classList.add("nav-alert");
     } else if (n.dataset.page === "jail") {
       n.classList.remove("nav-alert");
+    }
+    if (n.dataset.page === "hospital") {
+      n.classList.toggle("nav-alert", !!(ME?.injured_until > Date.now()));
     }
     if (n.dataset.page === "bombs") {
       const th = ME?.bomb_threats || 0;
@@ -93,7 +192,7 @@ function statusBanner(u) {
     out += `<div class="banner jail-banner">${t("banner_jailed", { min: Math.ceil((u.jail_until - Date.now()) / 60000) })} <button class="btn btn-sm" data-go="jail">${t("banner_open_jail")}</button></div>`;
   } else if (u.injured_until > Date.now()) {
     const healCost = 2500 + (u.level || 1) * 500;
-    out += `<div class="banner inj-banner">${t("banner_hospital", { sec: Math.ceil((u.injured_until - Date.now()) / 1000) })} <button class="btn btn-sm" onclick="healAtHospital()">${t("banner_pay_heal", { cost: fmt(healCost) })}</button></div>`;
+    out += `<div class="banner inj-banner">${t("banner_hospital", { sec: Math.ceil((u.injured_until - Date.now()) / 1000) })} <button class="btn btn-sm" data-go="hospital">${t("banner_open_hospital")}</button> <button class="btn btn-sm" onclick="healAtHospital()">${t("banner_pay_heal", { cost: fmt(healCost) })}</button></div>`;
   }
   if (u.police_hunting) {
     out += `<div class="banner wanted-banner">${t("banner_police_hunt", { label: trName(u.wanted_label), wanted: u.wanted })}
@@ -134,7 +233,7 @@ content.addEventListener("click", (e) => {
 window.healAtHospital = async () => {
   const r = await api("/api/hospital/heal");
   if (r.code === 200) {
-    log(t("log_hospital_paid", { cost: fmt(r.j.cost) }));
+    logEvent("hospital", t("log_hospital_paid", { cost: fmt(r.j.cost) }));
     await refreshMe();
     go(currentPage);
   } else {
@@ -182,42 +281,11 @@ function avatarSvg(u, size = 96) {
   </svg>`;
 }
 
-function cityBannerSvg(u) {
-  const redGlow = (u.wanted || 0) >= 15 ? "#ff3b5c" : "#f5a623";
-  return `<div class="city-art" style="margin-bottom:14px;border-radius:10px;overflow:hidden;border:1px solid #2b2d3a;background:#0e1017">
-    <svg viewBox="0 0 800 150" width="100%" height="150" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#0b0d14"/>
-          <stop offset="100%" stop-color="#1b1e2e"/>
-        </linearGradient>
-      </defs>
-      <rect width="800" height="150" fill="url(#sky)"/>
-      <circle cx="680" cy="42" r="22" fill="${redGlow}" opacity="0.85"/>
-      <circle cx="680" cy="42" r="34" fill="${redGlow}" opacity="0.18"/>
-      <path d="M0 150 L0 95 L45 95 L45 65 L95 65 L95 105 L130 105 L130 45 L185 45 L185 90 L230 90 L230 55 L280 55 L280 110 L330 110 L330 35 L395 35 L395 85 L445 85 L445 60 L500 60 L500 100 L550 100 L550 40 L610 40 L610 95 L660 95 L660 70 L720 70 L720 105 L765 105 L765 55 L800 55 L800 150 Z" fill="#12141f"/>
-      <g fill="#f5c451" opacity="0.65">
-        <rect x="145" y="60" width="8" height="10"/><rect x="162" y="60" width="8" height="10"/>
-        <rect x="145" y="80" width="8" height="10"/><rect x="345" y="50" width="10" height="12"/>
-        <rect x="365" y="50" width="10" height="12"/><rect x="345" y="72" width="10" height="12"/>
-        <rect x="565" y="55" width="9" height="11"/><rect x="585" y="55" width="9" height="11"/>
-      </g>
-      <g transform="translate(45, 78)">
-        <ellipse cx="32" cy="18" rx="22" ry="5" fill="#07080c"/>
-        <path d="M18 18 L22 4 L42 4 L46 18 Z" fill="#07080c"/>
-        <circle cx="32" cy="30" r="11" fill="#1e2233"/>
-        <path d="M12 72 Q14 44 32 44 Q50 44 52 72 Z" fill="#07080c"/>
-      </g>
-      <text x="115" y="128" fill="#e6e8f0" font-family="sans-serif" font-size="16" font-weight="bold">${escapeHtml(u.alias)} · ${escapeHtml(trName(u.rank))}</text>
-    </svg>
-  </div>`;
-}
-
 // ---------- Översikt ----------
 async function pageOverview() {
   const u = ME;
   content.innerHTML = `
-    ${cityBannerSvg(u)}
+    ${GFX.pageBanner("overview", { user: u })}
     <div class="panel hero">
       <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
         ${avatarSvg(u, 96)}
@@ -266,7 +334,12 @@ async function pageOverview() {
         <button class="btn" data-go="bombs">${t("nav_bombs")}</button>
         <button class="btn" data-go="gang">${t("ov_btn_gang")}</button>
       </div>
+    </div>
+    <div class="panel">
+      <h3>${t("news_feed_title")}</h3>
+      <div id="cityNewsFeed"></div>
     </div>`;
+  renderOverviewNews();
   bindGo();
   const btnEdAv = content.querySelector("#btn-edit-avatar");
   const avEd = content.querySelector("#avatar-editor");
@@ -304,7 +377,7 @@ async function pageCrimes() {
       <button class="btn" data-crime="${c.id}" ${!can ? "disabled" : ""}>${locked ? "🔒" : can ? t("crimes_do") : t("crimes_need_en")}</button>
     </div>`;
   }).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("crimes_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("crimes")}<div class="panel"><h2>${t("crimes_title")}</h2>
     <p class="muted">${t("crimes_desc")}
     ${ME.car ? t("crimes_car_bonus", { car: escapeHtml(trName(ME.car.name)), pct: Math.round(ME.car.crimeBonus * 100) }) : t("crimes_no_car")}</p>
     ${statusBanner(ME)}
@@ -335,9 +408,9 @@ async function pageCrimes() {
     if (r.code === 200) {
       const d = r.j;
       const cName = trName(d.crime);
-      if (d.success) log(t("crimes_win", { crime: cName, cash: fmt(d.cash), xp: d.xp, rep: d.rep, wanted: d.wanted, lvl: d.leveled ? t("level_up") : "" }));
-      else if (d.jailed) log(t("crimes_jailed", { crime: cName, min: d.jailInfo.min }), false);
-      else log(t("crimes_injured", { crime: cName }), false);
+      if (d.success) logEvent(d.leveled ? "levelup" : "crimes", t("crimes_win", { crime: cName, cash: fmt(d.cash), xp: d.xp, rep: d.rep, wanted: d.wanted, lvl: d.leveled ? t("level_up") : "" }));
+      else if (d.jailed) logEvent("jail", t("crimes_jailed", { crime: cName, min: d.jailInfo.min }), false);
+      else logEvent("hospital", t("crimes_injured", { crime: cName }), false);
     } else errLog(r.j);
     await refreshMe(); pageCrimes();
   });
@@ -353,8 +426,8 @@ async function pageCrimes() {
   if (btnHitman) btnHitman.onclick = async () => {
     const r = await api("/api/hitman", {});
     if (r.code === 200) {
-      if (r.j.win) log(t("hitman_win", { reward: fmt(r.j.reward), xp: r.j.xp, rep: r.j.rep, lvl: r.j.leveled ? t("level_up") : "" }));
-      else log(t("hitman_lose", { dmg: r.j.dmg }), false);
+      if (r.j.win) logEvent(r.j.leveled ? "levelup" : "attack", t("hitman_win", { reward: fmt(r.j.reward), xp: r.j.xp, rep: r.j.rep, lvl: r.j.leveled ? t("level_up") : "" }));
+      else logEvent("hospital", t("hitman_lose", { dmg: r.j.dmg }), false);
     } else errLog(r.j);
     await refreshMe(); pageCrimes();
   };
@@ -398,7 +471,7 @@ async function pageQuests() {
       ${btn}
     </div>`;
   }).join("") || `<p class="muted">${t("quests_empty")}</p>`;
-  content.innerHTML = `<div class="panel"><h2>${t("quests_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("quests")}<div class="panel"><h2>${t("quests_title")}</h2>
     <p class="muted">${t("quests_desc", { day: j.day })}</p>
     <div class="list">${rows}</div></div>`;
   content.querySelectorAll("[data-claim]").forEach((b) => b.onclick = async () => {
@@ -414,7 +487,7 @@ async function pageTrain() {
   await api("/api/train");
   const costS = 200 + ME.styrka * 80;
   const costF = 200 + ME.forsvar * 80;
-  content.innerHTML = `<div class="panel"><h2>${t("train_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("train")}<div class="panel"><h2>${t("train_title")}</h2>
     <p class="muted">${t("train_desc")}</p>
     ${statusBanner(ME)}
     <div class="train-grid">
@@ -438,10 +511,10 @@ async function pageAttack() {
   if (code !== 200) return;
   const rows = j.targets.map((tg) => `
     <div class="target">
-      <div><b>${escapeHtml(tg.alias)}</b> ${tg.is_bot ? '<span class="muted">(NPC)</span>' : ""}
+      <div class="row-with-icon">${GFX.miniAvatar(tg.alias, tg.is_bot)}<div><div><b>${escapeHtml(tg.alias)}</b> ${tg.is_bot ? '<span class="muted">(NPC)</span>' : ""}
         ${tg.same_gang ? `<span class="tag">${t("atk_gang_tag")}</span>` : ""}
         ${tg.wanted >= 15 ? `<span class="muted">🚨${tg.wanted}</span>` : ""}</div>
-      <div class="muted">${t("atk_meta", { level: tg.level, def: fmt(tg.def), cash: fmt(tg.cash) })}</div>
+      <div class="muted">${t("atk_meta", { level: tg.level, def: fmt(tg.def), cash: fmt(tg.cash) })}</div></div></div>
       <div class="row-actions">
         <button class="btn btn-danger btn-sm" data-target="${tg.id}" ${tg.same_gang ? "disabled" : ""}>${t("atk_btn")}</button>
         <button class="btn btn-sm" data-extort="${tg.id}" ${tg.same_gang ? "disabled" : ""}>${t("atk_extort_btn")}</button>
@@ -452,7 +525,7 @@ async function pageAttack() {
         <button class="btn btn-sm" data-give="${tg.id}">${t("atk_give_btn")}</button>
       </div>
     </div>`).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("atk_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("attack")}<div class="panel"><h2>${t("atk_title")}</h2>
     <p class="muted">${t("atk_desc")}</p>
     ${statusBanner(ME)}
     <div class="list">${rows}</div></div>`;
@@ -460,9 +533,9 @@ async function pageAttack() {
     const r = await api("/api/attack", { targetId: Number(b.dataset.target) });
     if (r.code === 200) {
       const d = r.j;
-      if (d.win) log(t("atk_win", { target: d.target, steal: fmt(d.steal), xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
-      else if (d.jailed) log(t("atk_jailed", { target: d.target }), false);
-      else log(t("atk_lose", { target: d.target }), false);
+      if (d.win) logEvent(d.leveled ? "levelup" : "attack", t("atk_win", { target: d.target, steal: fmt(d.steal), xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
+      else if (d.jailed) logEvent("jail", t("atk_jailed", { target: d.target }), false);
+      else logEvent("hospital", t("atk_lose", { target: d.target }), false);
     } else errLog(r.j);
     await refreshMe(); pageAttack();
   });
@@ -479,8 +552,8 @@ async function pageAttack() {
     const r = await api("/api/ambush", { targetId: Number(b.dataset.ambush) });
     if (r.code === 200) {
       const d = r.j;
-      if (d.win) log(t("amb_win", { target: d.target, steal: fmt(d.steal), xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
-      else log(t("amb_lose", { target: d.target, dmg: d.dmg }), false);
+      if (d.win) logEvent(d.leveled ? "levelup" : "attack", t("amb_win", { target: d.target, steal: fmt(d.steal), xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
+      else logEvent("hospital", t("amb_lose", { target: d.target, dmg: d.dmg }), false);
     } else errLog(r.j);
     await refreshMe(); pageAttack();
   });
@@ -490,8 +563,8 @@ async function pageAttack() {
       const d = r.j;
       if (d.win) {
         const extra = d.soldFor ? t("car_sold_extra", { amt: fmt(d.soldFor) }) : t("car_garage_extra");
-        log(t("car_win", { car: trName(d.carName), target: d.target, extra, xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
-      } else log(t("car_lose", { target: d.target, dmg: d.dmg }), false);
+        logEvent(d.leveled ? "levelup" : "carjack", t("car_win", { car: trName(d.carName), target: d.target, extra, xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
+      } else logEvent("attack", t("car_lose", { target: d.target, dmg: d.dmg }), false);
     } else errLog(r.j);
     await refreshMe(); pageAttack();
   });
@@ -499,8 +572,8 @@ async function pageAttack() {
     const r = await api("/api/kidnap", { targetId: Number(b.dataset.kidnap) });
     if (r.code === 200) {
       const d = r.j;
-      if (d.win) log(t("kid_win", { target: d.target, ransom: fmt(d.ransom), xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
-      else log(t("kid_lose", { target: d.target, dmg: d.dmg }), false);
+      if (d.win) logEvent(d.leveled ? "levelup" : "attack", t("kid_win", { target: d.target, ransom: fmt(d.ransom), xp: d.xp, rep: d.rep, lvl: d.leveled ? t("level_up") : "" }));
+      else logEvent("attack", t("kid_lose", { target: d.target, dmg: d.dmg }), false);
     } else errLog(r.j);
     await refreshMe(); pageAttack();
   });
@@ -527,7 +600,7 @@ async function pageChase() {
     const c = j.chase;
     const distPct = Math.min(100, Math.round((c.distance / c.goal) * 100));
     const heatPct = Math.min(100, Math.round((c.heat / c.maxHeat) * 100));
-    content.innerHTML = `<div class="panel chase-panel">
+    content.innerHTML = `${GFX.pageBanner("chase")}<div class="panel chase-panel">
       <h2>🏎️ ${escapeHtml(trName(c.title))}</h2>
       <p>${t("chase_goal_meta", { target: escapeHtml(trName(c.targetName)), round: c.round, maxRounds: c.maxRounds, car: escapeHtml(trName(c.carName)) })}</p>
       <div class="chase-meters">
@@ -569,7 +642,7 @@ async function pageChase() {
       <button class="btn btn-danger" data-rival="${rv.id}" ${!j.car ? "disabled" : ""}>${t("chase_chase_btn")}</button>
     </div>`).join("") || `<p class="muted">${t("chase_no_rivals")}</p>`;
 
-  content.innerHTML = `<div class="panel"><h2>${t("chase_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("chase")}<div class="panel"><h2>${t("chase_title")}</h2>
     <p class="muted">${t("chase_desc")}
       ${j.car ? t("chase_driving", { car: escapeHtml(trName(j.car.name)), speed: j.car.speed }) : t("chase_no_car")}</p>
     ${statusBanner(ME)}
@@ -616,7 +689,7 @@ async function pageHeist() {
         ${tg.cooldownLeft > 0 ? t("heist_alarm") : t("heist_rob")}</button>
     </div>`).join("") || `<p class="muted">${t("heist_empty")}</p>`;
 
-  content.innerHTML = `<div class="panel"><h2>${t("heist_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("heist")}<div class="panel"><h2>${t("heist_title")}</h2>
     <p class="muted">${t("heist_desc", { en: j.energy, atk: fmt(j.attack) })}
       ${j.cooldownLeft > 0 ? t("chase_cooldown", { s: Math.ceil(j.cooldownLeft / 1000) }) : ""}</p>
     ${statusBanner(ME)}
@@ -624,9 +697,9 @@ async function pageHeist() {
   content.querySelectorAll("[data-heist]").forEach((b) => b.onclick = async () => {
     const r = await api("/api/heist", { investId: Number(b.dataset.heist) });
     if (r.code === 200) {
-      if (r.j.success) log(t("heist_win", { owner: r.j.owner, biz: trName(r.j.business), loot: fmt(r.j.loot), xp: r.j.xp, lvl: r.j.leveled ? t("level_up") : "" }));
-      else if (r.j.jailed) log(t("heist_jailed", { biz: trName(r.j.business) }), false);
-      else log(t("heist_fail", { owner: r.j.owner, biz: trName(r.j.business) }), false);
+      if (r.j.success) logEvent(r.j.leveled ? "levelup" : "heist", t("heist_win", { owner: r.j.owner, biz: trName(r.j.business), loot: fmt(r.j.loot), xp: r.j.xp, lvl: r.j.leveled ? t("level_up") : "" }));
+      else if (r.j.jailed) logEvent("jail", t("heist_jailed", { biz: trName(r.j.business) }), false);
+      else logEvent("heist", t("heist_fail", { owner: r.j.owner, biz: trName(r.j.business) }), false);
     } else errLog(r.j);
     await refreshMe(); pageHeist();
   });
@@ -637,11 +710,11 @@ async function pageJail() {
   const { code, j } = await api("/api/jail");
   if (code !== 200) return;
   const mates = j.cellmates.map((c) =>
-    `<div class="cellmate"><b>${escapeHtml(c.alias)}</b> <span class="muted">${t("jail_cellmate_meta", { level: c.level, min: Math.ceil((c.jail_until - Date.now()) / 60000) })}</span></div>`
+    `<div class="cellmate"><span class="row-with-icon">${GFX.miniAvatar(c.alias, true)}<span><b>${escapeHtml(c.alias)}</b> <span class="muted">${t("jail_cellmate_meta", { level: c.level, min: Math.ceil((c.jail_until - Date.now()) / 60000) })}</span></span></span></div>`
   ).join("") || `<p class="muted">${t("jail_alone")}</p>`;
 
   if (!j.jailed) {
-    content.innerHTML = `<div class="panel"><h2>${t("jail_title")}</h2>
+    content.innerHTML = `${GFX.pageBanner("jail")}<div class="panel"><h2>${t("jail_title")}</h2>
       <p>${t("jail_free_desc")}</p>
       <div class="statbox" style="max-width:220px;margin-top:12px"><span>${t("jail_wanted")}</span><b>${j.wanted}</b></div>
       <h3>${t("jail_inmates")}</h3><div class="list">${mates}</div>
@@ -650,7 +723,7 @@ async function pageJail() {
     return;
   }
 
-  content.innerHTML = `<div class="panel"><h2>${t("jail_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("jail")}<div class="panel"><h2>${t("jail_title")}</h2>
     <div class="banner jail-banner">${t("jail_in_banner", { min: j.minutesLeft, wanted: j.wanted })}</div>
     <p class="muted">${t("jail_hint", { car: j.car ? t("jail_car_bonus", { car: escapeHtml(trName(j.car.name)), pct: Math.round(j.car.escapeBonus * 100) }) : "" })}</p>
     <div class="actions">
@@ -678,6 +751,76 @@ async function pageJail() {
   };
 }
 
+// ---------- Sjukhus ----------
+async function pageHospital() {
+  const { code, j } = await api("/api/hospital");
+  if (code !== 200) return;
+
+  const reasonStr = j.reason ? t("hosp_reason_wrap", { reason: escapeHtml(trName(j.reason)) }) : "";
+  const statusHtml = j.admitted
+    ? `<div class="banner inj-banner">${t("hosp_admitted_banner", { sec: j.secondsLeft, reason: reasonStr })}</div>`
+    : `<p class="muted">${t("hosp_healthy_desc")}</p>`;
+
+  const patients = (j.patients || []).map((p) => {
+    const sec = Math.max(1, Math.ceil((p.injured_until - Date.now()) / 1000));
+    const rsn = p.hospital_reason ? t("hosp_reason_wrap", { reason: escapeHtml(trName(p.hospital_reason)) }) : "";
+    return `<div class="cellmate"><span class="row-with-icon">${GFX.miniAvatar(p.alias, p.is_bot)}<span><b>${escapeHtml(p.alias)}</b> ${p.is_bot ? '<span class="muted">(NPC)</span>' : ""} <span class="muted">· ${t("hosp_patient_meta", { level: p.level, sec, reason: rsn })}</span></span></span></div>`;
+  }).join("") || `<p class="muted">${t("hosp_no_patients")}</p>`;
+
+  content.innerHTML = `${GFX.pageBanner("hospital")}
+    <div class="panel"><h2>${t("hosp_title")}</h2>
+      ${statusHtml}
+      <div class="stats-grid">
+        <div class="statbox"><span>HP</span><b>${j.health}/${j.max_health}</b></div>
+        <div class="statbox"><span>EN</span><b>${j.energy}/${j.max_energy}</b></div>
+        <div class="statbox"><span>${t("bank_cash")}</span><b>${fmt(j.cash)} 💵</b></div>
+      </div>
+      <h3>${t("hosp_care_title")}</h3>
+      <div class="train-grid">
+        <div class="train-card">
+          <div><h3>${t("hosp_extra_title")}</h3><p class="muted">${t("hosp_extra_desc")}</p></div>
+          <button class="btn btn-primary" data-hosp="extra_care" ${!j.admitted && j.health >= j.max_health ? "disabled" : ""}>${t("hosp_pay_btn", { cost: fmt(j.costs.extraCare) })}</button>
+        </div>
+        <div class="train-card">
+          <div><h3>${t("hosp_vip_title")}</h3><p class="muted">${t("hosp_vip_desc")}</p></div>
+          <button class="btn btn-primary" data-hosp="vip" ${!j.admitted && j.health >= j.max_health ? "disabled" : ""}>${t("hosp_pay_btn", { cost: fmt(j.costs.vipDischarge) })}</button>
+        </div>
+      </div>
+      <h3>${t("hosp_nurse_title")}</h3>
+      <div class="train-grid">
+        <div class="train-card">
+          <div><h3>${t("hosp_drugs_title")}</h3><p class="muted">${t("hosp_drugs_desc")}</p></div>
+          <button class="btn btn-danger" data-hosp="nurse_drugs">${t("hosp_bribe_btn", { cost: fmt(j.costs.nurseDrugs) })}</button>
+        </div>
+        <div class="train-card">
+          <div><h3>${t("hosp_company_title")}</h3><p class="muted">${t("hosp_company_desc")}</p></div>
+          <button class="btn btn-danger" data-hosp="nurse_company">${t("hosp_bribe_btn", { cost: fmt(j.costs.nurseCompany) })}</button>
+        </div>
+      </div>
+      <h3>${t("hosp_patients_title")}</h3>
+      <div class="list">${patients}</div>
+    </div>`;
+
+  content.querySelectorAll("[data-hosp]").forEach((b) => b.onclick = async () => {
+    const r = await api("/api/hospital/action", { action: b.dataset.hosp });
+    if (r.code !== 200) {
+      errLog(r.j);
+    } else if (r.j.action === "extra_care") {
+      logEvent("hospital", t("hosp_extra_log", { cost: fmt(r.j.cost), extra: r.j.discharged ? t("hosp_discharged_extra") : "" }));
+    } else if (r.j.action === "vip") {
+      logEvent("hospital", t("log_hospital_paid", { cost: fmt(r.j.cost) }));
+    } else if (r.j.action === "nurse_drugs") {
+      if (r.j.success) logEvent("hospital", t("hosp_drugs_ok"));
+      else logEvent("jail", t("hosp_drugs_fail"), false);
+    } else if (r.j.action === "nurse_company") {
+      if (r.j.success) logEvent("hospital", t("hosp_company_ok"));
+      else logEvent("jail", t("hosp_company_fail"), false);
+    }
+    await refreshMe();
+    pageHospital();
+  });
+}
+
 // ---------- Butik ----------
 async function pageShop() {
   const { code, j } = await api("/api/shop");
@@ -688,7 +831,7 @@ async function pageShop() {
     const it = g.item;
     const bonus = g.kind === "weapon" ? `+${it.atk} atk` : `+${it.def} def`;
     return `<div class="gear-row ${g.equipped ? "equipped" : ""}">
-      <span><b>${escapeHtml(trName(it.name))}</b> <span class="muted">(${bonus})</span></span>
+      <span class="row-with-icon">${GFX.itemIcon(g.kind, g.itemId)}<span><b>${escapeHtml(trName(it.name))}</b> <span class="muted">(${bonus})</span></span></span>
       <div>
         ${g.equipped ? `<span class="tag">${t("shop_equipped")}</span> <button class="btn btn-sm" data-equip="${g.id}" data-eq="0">${t("shop_unequip")}</button>`
           : `<button class="btn btn-sm" data-equip="${g.id}" data-eq="1">${t("shop_equip")}</button>`}
@@ -697,11 +840,11 @@ async function pageShop() {
   };
 
   const weaponShop = j.weapons.map((w) => `<div class="shop-row">
-    <span><b>${escapeHtml(trName(w.name))}</b> <span class="muted">+${w.atk} atk</span></span>
+    <span class="row-with-icon">${GFX.itemIcon("weapon", w.id)}<span><b>${escapeHtml(trName(w.name))}</b> <span class="muted">+${w.atk} atk</span></span></span>
     <span class="price">${fmt(w.cost)} 💵</span>
     <button class="btn btn-sm" data-buy="weapon" data-item="${w.id}">${t("shop_buy")}</button></div>`).join("");
   const armorShop = j.armor.map((a) => `<div class="shop-row">
-    <span><b>${escapeHtml(trName(a.name))}</b> <span class="muted">+${a.def} def</span></span>
+    <span class="row-with-icon">${GFX.itemIcon("armor", a.id)}<span><b>${escapeHtml(trName(a.name))}</b> <span class="muted">+${a.def} def</span></span></span>
     <span class="price">${fmt(a.cost)} 💵</span>
     <button class="btn btn-sm" data-buy="armor" data-item="${a.id}">${t("shop_buy")}</button></div>`).join("");
   const viceShop = (j.vices || []).map((v) => {
@@ -713,12 +856,12 @@ async function pageShop() {
     ].filter(Boolean).join(" ");
     const icon = v.category === "hora" ? "💋" : v.category === "strippa" ? "💃" : v.category === "tat" ? "🖋️" : v.category === "chase" ? "💣" : "💊";
     return `<div class="shop-row">
-      <span>${icon} <b>${escapeHtml(trName(v.name))}</b> <span class="muted">${fx}</span></span>
+      <span class="row-with-icon">${GFX.itemIcon("vice", v.id)}<span>${icon} <b>${escapeHtml(trName(v.name))}</b> <span class="muted">${fx}</span></span></span>
       <span class="price">${fmt(v.cost)} 💵</span>
       <button class="btn btn-sm" data-buy="vice" data-item="${v.id}">${t("shop_buy")}</button></div>`;
   }).join("");
   const invShop = j.investments.map((in_) => `<div class="shop-row">
-    <span><b>${escapeHtml(trName(in_.name))}</b> <span class="muted">${in_.kind === "property" ? "🏠" : "🏭"} · +${fmt(in_.income)}/${in_.incomeEvery / 3600000}h</span></span>
+    <span class="row-with-icon">${GFX.itemIcon(in_.kind, in_.id)}<span><b>${escapeHtml(trName(in_.name))}</b> <span class="muted">${in_.kind === "property" ? "🏠" : "🏭"} · +${fmt(in_.income)}/${in_.incomeEvery / 3600000}h</span></span></span>
     <span class="muted">${in_.rep > 0 ? `${in_.rep}⭐ ` : ""}${fmt(in_.cost)} 💵</span>
     <button class="btn btn-sm" data-buy="${in_.kind}" data-item="${in_.id}" ${ME.reputation < in_.rep ? "disabled" : ""}>${t("shop_buy")}</button></div>`).join("");
   const invOwned = j.inv.map((g) => {
@@ -727,7 +870,7 @@ async function pageShop() {
     return `<div class="inv-owned"><span><b>${escapeHtml(label)}</b> <span class="muted">+${fmt(it ? it.income : 0)}/${it ? it.incomeEvery / 3600000 : 0}h</span></span> <button class="btn btn-danger btn-sm" data-sell-inv="${g.id}">${t("shop_sell", { price: fmt(Math.floor((it?.cost || 10000) * 0.5)) })}</button></div>`;
   }).join("") || `<p class="muted">${t("shop_no_biz")}</p>`;
 
-  content.innerHTML = `<div class="panel"><h2>${t("shop_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("shop")}<div class="panel"><h2>${t("shop_title")}</h2>
     <p class="muted">${t("shop_top", { cash: fmt(j.cash), rep: fmt(j.reputation) })}
       · <button class="btn btn-sm" data-go="cars">${t("shop_see_cars")}</button></p>
     <h3>${t("shop_weapons")}</h3><div class="list">${weaponShop}</div>
@@ -768,19 +911,19 @@ async function pageCars() {
   const shop = j.cars.map((c) => {
     const owned = j.ownedCars.some((o) => o.carId === c.id);
     return `<div class="shop-row">
-      <span><b>${escapeHtml(trName(c.name))}</b><br/><span class="muted">${t("cars_meta", { crime: Math.round(c.crimeBonus * 100), esc: Math.round(c.escapeBonus * 100), cut: c.wantedCut })}</span></span>
+      <span class="row-with-icon">${GFX.itemIcon("car", c.id)}<span><b>${escapeHtml(trName(c.name))}</b><br/><span class="muted">${t("cars_meta", { crime: Math.round(c.crimeBonus * 100), esc: Math.round(c.escapeBonus * 100), cut: c.wantedCut })}</span></span></span>
       <span class="price">${fmt(c.cost)} 💵</span>
       ${owned ? `<span class="tag">${t("cars_owned")}</span>` : `<button class="btn btn-sm" data-buy="${c.id}">${t("shop_buy")}</button>`}
     </div>`;
   }).join("");
   const owned = j.ownedCars.map((v) => `<div class="gear-row ${v.equipped ? "equipped" : ""}">
-    <span><b>${escapeHtml(trName(v.item.name))}</b> <span class="muted">(${t("cars_crime_pct", { pct: Math.round(v.item.crimeBonus * 100) })})</span></span>
+    <span class="row-with-icon">${GFX.itemIcon("car", v.carId)}<span><b>${escapeHtml(trName(v.item.name))}</b> <span class="muted">(${t("cars_crime_pct", { pct: Math.round(v.item.crimeBonus * 100) })})</span></span></span>
     <div>${v.equipped
       ? `<span class="tag">${t("shop_equipped")}</span> <button class="btn btn-sm" data-car="${v.id}" data-eq="0">${t("cars_park")}</button>`
       : `<button class="btn btn-sm" data-car="${v.id}" data-eq="1">${t("cars_drive")}</button>`}</div>
   </div>`).join("") || `<p class="muted">${t("cars_empty")}</p>`;
 
-  content.innerHTML = `<div class="panel"><h2>${t("cars_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("cars")}<div class="panel"><h2>${t("cars_title")}</h2>
     <p class="muted">${t("cars_desc", { cash: fmt(j.cash) })}</p>
     <h3>${t("cars_garage")}</h3><div class="list">${owned}</div>
     <h3>${t("cars_dealer")}</h3><div class="list">${shop}</div>
@@ -843,7 +986,7 @@ async function pageGang() {
       <span><b>[${escapeHtml(g.tag)}] ${escapeHtml(g.name)}</b> <span class="muted">${t("gang_members_cnt", { n: g.members, treasury: fmt(g.treasury) })}</span></span>
       <button class="btn btn-sm" data-join="${g.id}">${t("gang_join")}</button>
     </div>`).join("") || `<p class="muted">${t("gang_none")}</p>`;
-    content.innerHTML = `<div class="panel"><h2>${t("gang_no_gang_title")}</h2>
+    content.innerHTML = `${GFX.pageBanner("gang", { war: j.war })}<div class="panel"><h2>${t("gang_no_gang_title")}</h2>
       <p class="muted">${t("gang_no_gang_desc")}</p>
       <div class="panel-inner">
         <h3>${t("gang_create_title")}</h3>
@@ -873,7 +1016,7 @@ async function pageGang() {
   }
 
   const members = j.members.map((m) =>
-    `<div class="shop-row"><span><b>${escapeHtml(m.alias)}</b> <span class="muted">${t("gang_member_meta", { role: trName(m.role), level: m.level, rep: fmt(m.reputation) })}</span></span></div>`
+    `<div class="shop-row"><span class="row-with-icon">${GFX.miniAvatar(m.alias)}<span><b>${escapeHtml(m.alias)}</b> <span class="muted">${t("gang_member_meta", { role: trName(m.role), level: m.level, rep: fmt(m.reputation) })}</span></span></span></div>`
   ).join("");
   const raidReady = j.raidCooldownLeft <= 0;
   const others = j.gangs.filter((g) => g.id !== j.mine.id).map((g) =>
@@ -884,7 +1027,7 @@ async function pageGang() {
       </div></div>`
   ).join("");
 
-  content.innerHTML = `<div class="panel"><h2>🖤 [${escapeHtml(j.mine.tag)}] ${escapeHtml(j.mine.name)}</h2>
+  content.innerHTML = `${GFX.pageBanner("gang", { gang: j.mine, war: j.war })}<div class="panel"><h2>🖤 [${escapeHtml(j.mine.tag)}] ${escapeHtml(j.mine.name)}</h2>
     ${warHtml}
     <div class="stats-grid">
       <div class="statbox"><span>${t("gang_treasury")}</span><b>${fmt(j.mine.treasury)}</b></div>
@@ -916,7 +1059,7 @@ async function pageGang() {
     if (!confirm(t("gang_raid_confirm"))) return;
     const r = await api("/api/gang", { action: "raid", gangId: Number(b.dataset.raid) });
     if (r.code === 200) {
-      if (r.j.win) log(t("gang_raid_win", { target: r.j.target, steal: fmt(r.j.steal), bonus: fmt(r.j.bonus) }));
+      if (r.j.win) { logEvent("gang_war", t("gang_raid_win", { target: r.j.target, steal: fmt(r.j.steal), bonus: fmt(r.j.bonus) })); await loadChat(); }
       else log(t("gang_raid_fail", { target: r.j.target }), false);
     } else errLog(r.j);
     await refreshMe(); pageGang();
@@ -945,7 +1088,7 @@ async function pageGang() {
   content.querySelectorAll("[data-war]").forEach((b) => b.onclick = async () => {
     if (!confirm(t("gang_war_confirm", { en: j.declareEnergy || 30 }))) return;
     const r = await api("/api/gang", { action: "war", gangId: Number(b.dataset.war) });
-    if (r.code === 200) log(t("gang_war_declared", { war: r.j.war }));
+    if (r.code === 200) { logEvent("gang_war", t("gang_war_declared", { war: r.j.war })); await loadChat(); }
     else errLog(r.j);
     await refreshMe(); pageGang();
   });
@@ -974,7 +1117,7 @@ async function pageBombs() {
 
   const catalog = j.catalog.map((b) => `
     <div class="train-card">
-      <h3>🧨 ${escapeHtml(trName(b.name))}</h3>
+      <div class="row-with-icon" style="margin-bottom:6px">${GFX.itemIcon("bomb", b.id)}<h3 style="margin:0">${escapeHtml(trName(b.name))}</h3></div>
       <p class="muted">${t("bombs_catalog_meta", { dmg: Math.round(b.damagePct * 100), cash: Math.round(b.cashPct * 100), fuse: fuseTxt(b.fuseMs), en: b.energy, lvl: b.minLevel, owned: b.owned })}</p>
       <button class="btn btn-danger" data-buybomb="${b.id}" ${ME.level < b.minLevel || ME.cash < b.cost ? "disabled" : ""}>
         ${t("bombs_buy_for", { cost: fmt(b.cost) })}</button>
@@ -1006,6 +1149,7 @@ async function pageBombs() {
           <span class="muted">· ${escapeHtml(t("bomb_status_" + b.status))}</span></span></div>`).join("")}</div></div>` : "";
 
   content.innerHTML = `
+    ${GFX.pageBanner("bombs")}
     ${statusBanner(ME)}
     ${threats}
     <div class="panel"><h2>${t("bombs_title")}</h2>
@@ -1075,7 +1219,7 @@ async function pageBombs() {
     const fuse = fuseTxt(j.catalog.find((x) => x.id === payload.bombId)?.fuseMs || 0);
     if (!confirm(t("bombs_plant_confirm", { target: tgtName, fuse }))) return;
     const r = await api("/api/bombs/plant", payload);
-    if (r.code === 200) log(t("bombs_planted_log", { bomb: trName(r.j.bombName), target: trName(r.j.targetName), min: Math.round(r.j.fuseMs / 60000) }));
+    if (r.code === 200) logEvent("bomb_plant", t("bombs_planted_log", { bomb: trName(r.j.bombName), target: trName(r.j.targetName), min: Math.round(r.j.fuseMs / 60000) }));
     else errLog(r.j);
     await refreshMe(); pageBombs();
   };
@@ -1091,8 +1235,8 @@ async function pageBombs() {
     if (!confirm(t("bombs_defuse_confirm", { chance: defuseChance }))) return;
     const r = await api("/api/bombs/defuse", { id: Number(b.dataset.defuse) });
     if (r.code === 200) {
-      if (r.j.success) log(t("bombs_defused_log", { bomb: trName(r.j.bombName) }));
-      else log(`💥 ${trServerMsg(r.j.msg)}`, false);
+      if (r.j.success) logEvent("bomb_plant", t("bombs_defused_log", { bomb: trName(r.j.bombName) }));
+      else { logEvent("bomb_boom", `💥 ${trServerMsg(r.j.msg)}`, false); await loadChat(); }
     } else errLog(r.j);
     await refreshMe(); pageBombs();
   });
@@ -1106,10 +1250,10 @@ async function pageRestaurants() {
     const secTxt = r.securityGang ? `${t("rest_sec")} <b>[${escapeHtml(r.securityGang.tag)}] ${escapeHtml(r.securityGang.name)}</b>` : t("rest_unguarded");
     const isMine = r.owner && r.owner.id === ME.id;
     return `<div class="shop-row">
-      <div>
+      <div class="row-with-icon">${GFX.itemIcon("restaurant", r.id)}<div>
         <div><b>🍽️ ${escapeHtml(trName(r.name))}</b> <span class="muted">(${fmt(r.income)} 💵/h · ${r.rep}⭐)</span></div>
         <div class="muted">${ownerTxt} · ${secTxt}</div>
-      </div>
+      </div></div>
       <div class="row-actions">
         ${!r.owner ? `<button class="btn btn-sm" data-rbuy="${r.id}">${t("rest_buy", { cost: fmt(r.cost) })}</button>` : ""}
         ${isMine ? `<button class="btn btn-sm" data-rcollect="${r.id}">${t("rest_collect")}</button>` : ""}
@@ -1122,7 +1266,7 @@ async function pageRestaurants() {
       </div>
     </div>`;
   }).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("rest_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("restaurants")}<div class="panel"><h2>${t("rest_title")}</h2>
     <p class="muted">${t("rest_desc")}</p>
     <p><button class="btn btn-sm" id="btn-open-rest">${t("rest_open_btn")}</button></p>
     <div class="list">${rows}</div></div>`;
@@ -1192,10 +1336,10 @@ async function pageHotels() {
     const ownerTxt = h.owner ? `${t("rest_owner")} <b>${escapeHtml(h.owner.alias)}</b>` : `${t("rest_owner")} <span class='muted'>${t("rest_city_free")}</span>`;
     const isMine = h.owner && h.owner.id === ME.id;
     return `<div class="shop-row">
-      <div>
+      <div class="row-with-icon">${GFX.itemIcon("hotel", h.id)}<div>
         <div><b>🏨 ${escapeHtml(trName(h.name))}</b> <span class="muted">(${fmt(h.income)} 💵/h · ${h.rep}⭐)</span></div>
         <div class="muted">${ownerTxt}</div>
-      </div>
+      </div></div>
       <div class="row-actions">
         ${!h.owner ? `<button class="btn btn-sm" data-hbuy="${h.id}">${t("rest_buy", { cost: fmt(h.cost) })}</button>` : ""}
         ${isMine ? `<button class="btn btn-sm" data-hcollect="${h.id}">${t("rest_collect")}</button>` : ""}
@@ -1206,7 +1350,7 @@ async function pageHotels() {
       </div>
     </div>`;
   }).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("hotel_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("hotels")}<div class="panel"><h2>${t("hotel_title")}</h2>
     <p class="muted">${t("hotel_desc")}</p>
     <div class="list">${rows}</div></div>`;
   content.querySelectorAll("[data-hbuy]").forEach((b) => b.onclick = async () => {
@@ -1313,15 +1457,15 @@ async function pageAtm(targetEl = content) {
     if (r.code === 200) {
       const verb = t(r.j.method === "bomb" ? "atm_rob_verb_bomb" : "atm_rob_verb_rob");
       const what = t(r.j.target === "bank" ? "atm_rob_what_bank" : "atm_rob_what_atm");
-      if (r.j.win) log(t("atm_rob_win", { verb, what, cash: fmt(r.j.cash), xp: r.j.xp, rep: r.j.rep, lvl: r.j.leveled ? t("level_up") : "" }));
-      else log(t("atm_rob_fail", { verb, what, dmg: r.j.dmg }), false);
+      if (r.j.win) logEvent(r.j.method === "bomb" ? "bomb_boom" : "heist", t("atm_rob_win", { verb, what, cash: fmt(r.j.cash), xp: r.j.xp, rep: r.j.rep, lvl: r.j.leveled ? t("level_up") : "" }));
+      else logEvent("hospital", t("atm_rob_fail", { verb, what, dmg: r.j.dmg }), false);
     } else errLog(r.j);
     await refreshMe(); pageAtm(targetEl);
   });
   const btnBankTake = targetEl.querySelector("#btn-bank-takeover");
   if (btnBankTake) btnBankTake.onclick = async () => {
     const r = await api("/api/atm/takeover", {});
-    if (r.code === 200) log(t("atm_takeover_log"));
+    if (r.code === 200) { logEvent("bank_takeover", t("atm_takeover_log")); await loadChat(); }
     else errLog(r.j);
     await refreshMe(); pageAtm(targetEl);
   };
@@ -1348,7 +1492,7 @@ async function pageTerritories() {
         `<span class="muted">${t("terr_need_gang")}</span>`}
     </div>`;
   }).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("terr_title")}</h2>
+  content.innerHTML = `${GFX.territoryMap(j.territories)}<div class="panel"><h2>${t("terr_title")}</h2>
     <p class="muted">${t("terr_desc")}</p>
     ${!j.myGang ? `<div class="banner inj-banner">${t("terr_banner")} <button class="btn btn-sm" data-go="gang">${t("ov_btn_gang")}</button></div>` : ""}
     <div class="list">${rows}</div></div>`;
@@ -1407,6 +1551,7 @@ async function pageDictator() {
   }
 
   content.innerHTML = `
+    ${GFX.pageBanner("dictator", { dictator })}
     <h2>${t("dict_title")}</h2>
     ${statusHtml}
     ${controlsHtml}
@@ -1415,8 +1560,9 @@ async function pageDictator() {
   content.querySelector("#coupBtn")?.addEventListener("click", async () => {
     const res = await api("/api/dictator/coup", {});
     if (res.code !== 200) { errLog(res.j, t("dict_coup_err")); return; }
-    log(trServerMsg(res.j.message), res.j.success);
+    logEvent(res.j.success ? "dictator" : "jail", trServerMsg(res.j.message), res.j.success);
     await refreshMe();
+    await loadChat();
     await pageDictator();
   });
 
@@ -1453,7 +1599,7 @@ async function pageWanted() {
   const levels = j.labels.map((l) =>
     `<div class="wanted-lvl ${j.wanted >= l.min ? "active" : ""}"><b>${escapeHtml(trName(l.name))}</b> <span class="muted">${t("wanted_from", { min: l.min })}</span></div>`
   ).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("wanted_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("wanted", { wanted: j.wanted })}<div class="panel"><h2>${t("wanted_title")}</h2>
     <p class="muted">${t("wanted_desc", { min: j.huntMin })}</p>
     ${j.hunting ? `<div class="banner wanted-banner">${t("wanted_sirens")}</div>` : ""}
     ${j.chase ? `<div class="banner inj-banner">${t("wanted_chase_banner")} <button class="btn btn-sm" data-go="chase">${t("banner_continue")} →</button></div>` : ""}
@@ -1500,7 +1646,7 @@ async function pagePm() {
     `<div class="pm-row"><b>→ ${escapeHtml(m.to_alias)}</b> <span class="muted">${ago(m.created_at)}</span><br/>${escapeHtml(m.msg)}</div>`
   ).join("") || `<p class="muted">${t("pm_sent_empty")}</p>`;
 
-  content.innerHTML = `<div class="panel"><h2>${t("pm_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("pm")}<div class="panel"><h2>${t("pm_title")}</h2>
     <div class="bank-actions" style="margin-bottom:14px">
       <select id="pmTo">${opts || `<option value="">${t("pm_no_players")}</option>`}</select>
       <input id="pmMsg" placeholder="${t("pm_ph")}" maxlength="400" style="flex:1;min-width:160px" />
@@ -1526,7 +1672,7 @@ function escapeHtml(s) {
 // ---------- Bank ----------
 function pageBank() {
   const atmBox = document.createElement("div");
-  content.innerHTML = `<div class="panel"><h2>${t("bank_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("bank")}<div class="panel"><h2>${t("bank_title")}</h2>
     <p class="muted">${t("bank_desc")}</p>
     <div class="bank-grid">
       <div class="statbox">${t("bank_cash")}<br/><b>${fmt(ME.cash)} 💵</b></div>
@@ -1555,9 +1701,9 @@ async function pageLeaderboard() {
   const { code, j } = await api("/api/leaderboard");
   if (code !== 200) return;
   const rows = (list, valKey) => list.map((x) => `<tr ${ME && x.alias === ME.alias ? 'class="you"' : ""}>
-    <td>${x.rank}</td><td>${escapeHtml(x.alias)} ${x.is_bot ? '<span class="muted">(NPC)</span>' : ""}</td><td>${x.level}</td>
+    <td>${x.rank}</td><td><span class="row-with-icon">${GFX.miniAvatar(x.alias, x.is_bot)}<span>${escapeHtml(x.alias)} ${x.is_bot ? '<span class="muted">(NPC)</span>' : ""}</span></span></td><td>${x.level}</td>
     <td>${fmt(x[valKey])}${x.label ? ` <span class="muted">${escapeHtml(trName(x.label))}</span>` : ""}</td></tr>`).join("");
-  content.innerHTML = `<div class="panel"><h2>${t("lb_title")}</h2>
+  content.innerHTML = `${GFX.pageBanner("leaderboard")}<div class="panel"><h2>${t("lb_title")}</h2>
     <div class="two-col">
       <div><h3>${t("lb_wealth")}</h3><table><tr><th>#</th><th>${t("lb_alias")}</th><th>${t("lb_level")}</th><th>💵</th></tr>${rows(j.wealth, "value")}</table></div>
       <div><h3>${t("lb_rep")}</h3><table><tr><th>#</th><th>${t("lb_alias")}</th><th>${t("lb_level")}</th><th>⭐</th></tr>${rows(j.honor, "rep")}</table></div>
@@ -1652,6 +1798,7 @@ async function go(page) {
     else if (page === "heist") await pageHeist();
     else if (page === "bombs") await pageBombs();
     else if (page === "jail") await pageJail();
+    else if (page === "hospital") await pageHospital();
     else if (page === "shop") await pageShop();
     else if (page === "cars") await pageCars();
     else if (page === "gang") await pageGang();
@@ -1672,6 +1819,19 @@ async function go(page) {
 async function loadChat() {
   const { code, j } = await api("/api/chat");
   if (code !== 200) return;
+  const cityItems = j.msgs.filter((m) => m.alias === "STADEN");
+  latestNews = cityItems;
+  let maxId = lastSeenNewsId;
+  for (const item of cityItems) {
+    const id = Number(item.id || 0);
+    if (newsInitialized && id > lastSeenNewsId) {
+      showNewsToast(item);
+    }
+    if (id > maxId) maxId = id;
+  }
+  lastSeenNewsId = maxId;
+  newsInitialized = true;
+  if (currentPage === "overview") renderOverviewNews();
   $("chatList").innerHTML = j.msgs.map((m) => {
     const isCity = m.alias === "STADEN";
     const alias = isCity ? t("city_alias") : escapeHtml(m.alias);
