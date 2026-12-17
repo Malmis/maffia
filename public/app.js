@@ -231,7 +231,7 @@ content.addEventListener("click", (e) => {
 });
 
 window.healAtHospital = async () => {
-  const r = await api("/api/hospital/heal");
+  const r = await api("/api/hospital/heal", {});
   if (r.code === 200) {
     logEvent("hospital", t("log_hospital_paid", { cost: fmt(r.j.cost) }));
     await refreshMe();
@@ -314,7 +314,7 @@ async function pageOverview() {
         <div class="statbox"><span>${t("ov_weapon_atk")}</span><b>${u.weapon_atk}</b></div>
         <div class="statbox"><span>${t("ov_armor_def")}</span><b>${u.armor_def}</b></div>
         <div class="statbox"><span>${t("ov_reputation")}</span><b>${fmt(u.reputation)}</b></div>
-        <div class="statbox"><span>${t("ov_net_worth")}</span><b>${fmt(u.net_worth)}</b></div>
+        <div class="statbox statbox-wide"><span>${t("ov_net_worth")}</span><b>${fmt(u.net_worth)}</b></div>
         <div class="statbox"><span>${t("ov_crimes")}</span><b>${fmt(u.stat_crimes || 0)}</b></div>
         <div class="statbox"><span>${t("ov_attacks")}</span><b>${fmt(u.stat_attacks || 0)}</b></div>
         <div class="statbox"><span>${t("ov_extorts")}</span><b>${fmt(u.stat_extorts || 0)}</b></div>
@@ -754,7 +754,7 @@ async function pageJail() {
 // ---------- Sjukhus ----------
 async function pageHospital() {
   const { code, j } = await api("/api/hospital");
-  if (code !== 200) return;
+  if (code !== 200) { errLog(j, t("rest_err_fallback", { code })); return; }
 
   const reasonStr = j.reason ? t("hosp_reason_wrap", { reason: escapeHtml(trName(j.reason)) }) : "";
   const statusHtml = j.admitted
@@ -770,7 +770,7 @@ async function pageHospital() {
   content.innerHTML = `${GFX.pageBanner("hospital")}
     <div class="panel"><h2>${t("hosp_title")}</h2>
       ${statusHtml}
-      <div class="stats-grid">
+      <div class="stats-grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
         <div class="statbox"><span>HP</span><b>${j.health}/${j.max_health}</b></div>
         <div class="statbox"><span>EN</span><b>${j.energy}/${j.max_energy}</b></div>
         <div class="statbox"><span>${t("bank_cash")}</span><b>${fmt(j.cash)} 💵</b></div>
